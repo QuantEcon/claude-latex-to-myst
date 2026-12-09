@@ -16,9 +16,13 @@ marker content onto the ``{prf:*}`` directive argument. Removing the ``[...]``
 also stops pandoc rendering the proof title inline, killing the duplication.
 
 Conservative + purely syntactic (the marker-boundary rule): it only fires on a
-fixed theorem-family env list (plus any ``extra_environments`` mapping to
-``prf:*`` from the config) and only when an optional ``[...]`` directly follows
-``\\begin{env}`` on the same line.
+fixed env list — the theorem family and ``Exercise`` — plus any
+``extra_environments`` mapping to ``prf:*`` or ``exercise`` from the config,
+and only when an optional ``[...]`` follows ``\\begin{env}`` either on the
+same line or at the start of the next one. LaTeX skips spaces, including a
+single line break, before looking for an optional argument, so
+``\\begin{theorem}`` with ``[Title]`` on the line below is a titled theorem in
+print; a blank line (a paragraph break) ends the search, and so does it here.
 
 Usage:
     _apply_prf_title_markers.py CONFIG_PATH TEX_FILE
@@ -29,10 +33,11 @@ import re
 import sys
 from pathlib import Path
 
-# Standard theorem-family environments that take an optional ``[title]`` and
-# map to a ``prf:*`` directive. Mirrors the prf half of
-# ``conversion_context.DEFAULT_ENV_MAP``. ``algorithm`` is excluded — its
-# optional arg is handled by ``_apply_algorithm_markers.py``.
+# Standard environments that take an optional ``[title]`` and map to a
+# directive that carries one: the ``prf:*`` half of
+# ``conversion_context.DEFAULT_ENV_MAP``, plus ``Exercise`` (``{exercise}``
+# takes a title argument too). ``algorithm`` is excluded — its optional arg is
+# handled by ``_apply_algorithm_markers.py``.
 _DEFAULT_PRF_ENVS = (
     'theorem', 'boxtheorem',
     'lemma',
@@ -43,6 +48,7 @@ _DEFAULT_PRF_ENVS = (
     'example',
     'remark',
     'assumption',
+    'Exercise',
 )
 
 START = '<!--PRFTITLE-START-->'
@@ -100,17 +106,22 @@ def _prf_envs_from_config(config_path: Path) -> tuple[str, ...]:
     extra = (config or {}).get('extra_environments') or {}
     names = set(_DEFAULT_PRF_ENVS)
     for env, directive in extra.items():
-        if isinstance(directive, str) and directive.startswith('prf:') \
-                and directive != 'prf:algorithm':
+        if not isinstance(directive, str):
+            continue
+        if (directive.startswith('prf:') and directive != 'prf:algorithm') \
+                or directive == 'exercise':
             names.add(env)
     return tuple(sorted(names))
 
 
 def apply_markers(text: str, envs: tuple[str, ...]) -> str:
     alt = '|'.join(re.escape(e) for e in envs)
-    # ``\begin{env}`` optionally followed (same line) by ``[`` — the optional
-    # title slot. ``[^\S\n]*`` allows spaces but not a newline between them.
-    begin_re = re.compile(rf'\\begin\{{({alt})\}}[^\S\n]*(?=\[)')
+    # ``\begin{env}`` followed by ``[`` — the optional title slot — after
+    # spaces and at most one line break, as LaTeX allows. ``[^\S\n]*`` is
+    # spaces without a newline, so a blank line between them never matches.
+    begin_re = re.compile(
+        rf'\\begin\{{({alt})\}}(?P<gap>[^\S\n]*(?:\n[^\S\n]*)?)(?=\[)'
+    )
 
     out = []
     pos = 0
@@ -125,7 +136,13 @@ def apply_markers(text: str, envs: tuple[str, ...]) -> str:
         if close < 0:
             continue
         title = text[bracket + 1:close].strip()
-        out.append(text[pos:m.end()])          # up to (not incl.) the '['
+        if '\n' in m.group('gap'):
+            # Title on the next line: drop the line break so the result has
+            # the same shape as the same-line case (``\begin{env}`` + tail,
+            # then the marker on the first body line).
+            out.append(text[pos:m.start('gap')])
+        else:
+            out.append(text[pos:m.end()])      # up to (not incl.) the '['
         # Drop the ``[title]``; keep whatever follows on the line (e.g.
         # ``\label{…}``) intact, then inject the marker on a fresh line.
         rest_start = close + 1
