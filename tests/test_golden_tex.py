@@ -74,6 +74,8 @@ _MARKER_SCRIPTS = [
     '_apply_table_markers.py',
     '_apply_figure_markers.py',
 ]
+# The marker scripts that ``preprocess.sh`` also passes the config to.
+_TAKES_CONFIG = {'_apply_prf_title_markers.py'}
 
 
 def _cases() -> list[str]:
@@ -107,9 +109,12 @@ def _run_pipeline(case_dir: Path) -> str:
             check=True, capture_output=True, text=True,
         )
         # Stage 1 (cont.): marker preprocessors, in preprocess.sh order.
+        # The title pass alone reads the config (for ``extra_environments``),
+        # as ``preprocess.sh`` gives it ``$CONFIG``.
         for script in _MARKER_SCRIPTS:
+            args = [str(config_path)] if script in _TAKES_CONFIG else []
             subprocess.run(
-                [sys.executable, str(SCRIPTS / script), str(tex)],
+                [sys.executable, str(SCRIPTS / script), *args, str(tex)],
                 check=True, capture_output=True, text=True,
             )
         # Stage 2: pandoc latex → markdown. Use the resolved PANDOC path the

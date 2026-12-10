@@ -1913,10 +1913,24 @@ def test_prf_title_blank_line_ends_the_search():
     assert _apply_prf(src) == src
 
 
-def test_prf_title_exercise_by_default():
-    src = "\\begin{Exercise}[Computational]\\label{ex:sim}\nBody.\n\\end{Exercise}\n"
-    out = _apply_prf(src)
+def test_prf_title_exercise_mapped_in_config():
+    src = "\\begin{exercise}\n    [Computational]\n    \\label{ex:sim}\nBody.\n\\end{exercise}\n"
+    out = prft.apply_markers(src, prft._DEFAULT_PRF_ENVS + ('exercise',))
     assert "<!--PRFTITLE-START-->Computational<!--PRFTITLE-END-->" in out
+
+
+def test_prf_title_exercise_package_options_untouched():
+    """The default ``Exercise`` comes from the ``exercise`` package, whose
+    optional argument is key=value options, not a title: leave it alone."""
+    src = "\\begin{Exercise}[label=ex:foo, difficulty=2]\nBody.\n\\end{Exercise}\n"
+    assert _apply_prf(src) == src
+
+
+def test_prf_title_bracket_running_past_the_env_end_is_not_a_title():
+    """A body line opening with an interval ``[0,1)`` whose first unmatched
+    ``]`` comes after ``\\end{lemma}`` must not be taken as a title."""
+    src = "\\begin{lemma}\n[0,1) is half-open.\n\\end{lemma}\nSo is (0,1].\n"
+    assert _apply_prf(src) == src
 
 
 def test_prf_title_envs_from_config_include_exercise(tmp_path):

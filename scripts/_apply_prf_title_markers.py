@@ -16,13 +16,14 @@ marker content onto the ``{prf:*}`` directive argument. Removing the ``[...]``
 also stops pandoc rendering the proof title inline, killing the duplication.
 
 Conservative + purely syntactic (the marker-boundary rule): it only fires on a
-fixed env list — the theorem family and ``Exercise`` — plus any
-``extra_environments`` mapping to ``prf:*`` or ``exercise`` from the config,
-and only when an optional ``[...]`` follows ``\\begin{env}`` either on the
-same line or at the start of the next one. LaTeX skips spaces, including a
-single line break, before looking for an optional argument, so
-``\\begin{theorem}`` with ``[Title]`` on the line below is a titled theorem in
-print; a blank line (a paragraph break) ends the search, and so does it here.
+fixed theorem-family env list, plus any ``extra_environments`` mapping to
+``prf:*`` or to ``exercise`` from the config, and only when an optional
+``[...]`` follows ``\\begin{env}`` either on the same line or at the start of
+the next one. LaTeX skips spaces, including a single line break, before
+looking for an optional argument, so ``\\begin{theorem}`` with ``[Title]`` on
+the line below is a titled theorem in print; a blank line (a paragraph break)
+ends the search, and so does it here. A ``[...]`` that would run across a
+blank line or an ``\\end{…}`` is not a title and is left alone.
 
 Usage:
     _apply_prf_title_markers.py CONFIG_PATH TEX_FILE
@@ -33,11 +34,15 @@ import re
 import sys
 from pathlib import Path
 
-# Standard environments that take an optional ``[title]`` and map to a
-# directive that carries one: the ``prf:*`` half of
-# ``conversion_context.DEFAULT_ENV_MAP``, plus ``Exercise`` (``{exercise}``
-# takes a title argument too). ``algorithm`` is excluded — its optional arg is
-# handled by ``_apply_algorithm_markers.py``.
+# Standard theorem-family environments that take an optional ``[title]`` and
+# map to a ``prf:*`` directive. Mirrors the prf half of
+# ``conversion_context.DEFAULT_ENV_MAP``. ``algorithm`` is excluded — its
+# optional arg is handled by ``_apply_algorithm_markers.py``. So is the
+# default ``Exercise``: under the ``exercise`` package its optional argument
+# is a key=value list (``label=``, ``difficulty=``, …), not a title. An
+# exercise environment that takes a plain title (a ``\newtheorem``) is
+# mapped to ``exercise`` in the book's ``extra_environments`` and picked up
+# from there.
 _DEFAULT_PRF_ENVS = (
     'theorem', 'boxtheorem',
     'lemma',
@@ -48,7 +53,6 @@ _DEFAULT_PRF_ENVS = (
     'example',
     'remark',
     'assumption',
-    'Exercise',
 )
 
 START = '<!--PRFTITLE-START-->'
@@ -134,6 +138,13 @@ def apply_markers(text: str, envs: tuple[str, ...]) -> str:
         bracket = m.end()  # index of the '['
         close = _find_optional_arg_end(text, bracket)
         if close < 0:
+            continue
+        span = text[bracket:close]
+        if re.search(r'\n[^\S\n]*\n', span) or '\\end{' in span:
+            # Not a title: a body line that opens with ``[`` (an interval
+            # such as ``[0,1)``) whose "closing" ``]`` lies past a paragraph
+            # break or the environment's end. Taking it would swallow body
+            # text, ``\end`` included, into the marker.
             continue
         title = text[bracket + 1:close].strip()
         if '\n' in m.group('gap'):

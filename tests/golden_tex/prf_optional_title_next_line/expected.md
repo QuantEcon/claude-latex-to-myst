@@ -16,8 +16,8 @@ Let $S$ be any nonempty linear subspace of $\mathbb{R}^N$.
 
 
 ```{exercise} Computational
-:label: ex-sim
+:label: ex-input-auto-1
 
-Replicate the simulation.
+ Replicate the simulation.
 ```
 
