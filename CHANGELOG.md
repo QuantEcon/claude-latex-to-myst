@@ -16,6 +16,29 @@ Deep-Learning book) is in production
 on this pipeline — tagging earlier would freeze a contract that consumers
 haven't validated. Everything below is on `main` and available now.
 
+### Fixed — a title on the line after `\begin{…}` is kept, and exercises keep theirs (#226)
+
+**15 named blocks in *A Primer in Econometric Theory* get their names back
+on the web**: "Fact 2.2.1 (Pythagorian law)", the Orthogonal Projection
+Theorems I, II and IV, "Random Walk", the "FWL theorem", five regression
+assumptions, Gauss–Markov, and three exercises marked "Computational". The
+book writes each title on the line after `\begin`, which LaTeX accepts (it
+skips spaces, and one line break, before an optional argument); the title
+pass matched only the same line, and pandoc dropped the rest. Exercise titles
+were not carried at all, though `{exercise}` takes one.
+
+`_apply_prf_title_markers.py` now accepts spaces and at most one line break
+before the `[` (a blank line still ends the search, as in LaTeX), and covers
+`extra_environments` entries mapping to `exercise` as well as `prf:*`. The
+default `Exercise` is left out: under the `exercise` package its optional
+argument is key=value options, not a title. A `[...]` that would run across a
+blank line or an `\end{…}` (a body line opening with an interval such as
+`[0,1)`) is not taken as a title. The golden harness now passes the config to
+the title pass, as `preprocess.sh` does. Run over every `.tex` file of
+book-dp1, book-dp2, book-networks and the Deep Learning book, the old and new
+pass give identical output, so those books regenerate unchanged.
+Lesson [060](lessons/060-optional-title-can-follow-a-line-break.md).
+
 ### Fixed — a starred `\section*` is no longer numbered (#160A)
 
 **24 headings in the Deep-Learning book stop carrying a section number they

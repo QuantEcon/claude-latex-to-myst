@@ -1887,6 +1887,68 @@ def test_prf_title_balanced_brackets_in_title():
     assert "[Bound on" not in out
 
 
+def test_prf_title_on_next_line_moved_to_marker():
+    """LaTeX skips a single line break before an optional argument, so a
+    ``[title]`` on the line after ``\\begin{env}`` is still the title. The
+    result has the same shape as the same-line case."""
+    src = "\\begin{fact} \n    [Pythagorean law]\n    \\label{fa:pythag}\nBody.\n\\end{fact}\n"
+    out = prft.apply_markers(src, ('fact',))
+    assert "[Pythagorean law]" not in out
+    assert out.startswith(
+        "\\begin{fact}\n<!--PRFTITLE-START-->Pythagorean law<!--PRFTITLE-END-->\n"
+    )
+    assert "\\label{fa:pythag}" in out
+
+
+def test_prf_title_on_next_line_matches_same_line():
+    nxt = "\\begin{theorem}\n[Neumann Series Lemma]\\label{t:nsl}\nBody.\n\\end{theorem}\n"
+    same = "\\begin{theorem}[Neumann Series Lemma]\\label{t:nsl}\nBody.\n\\end{theorem}\n"
+    assert _apply_prf(nxt) == _apply_prf(same)
+
+
+def test_prf_title_blank_line_ends_the_search():
+    """A blank line is a paragraph break: LaTeX stops looking for the optional
+    argument there, so a ``[...]`` after it is body text."""
+    src = "\\begin{lemma}\n\n[0,1] is compact.\n\\end{lemma}\n"
+    assert _apply_prf(src) == src
+
+
+def test_prf_title_exercise_mapped_in_config():
+    src = "\\begin{exercise}\n    [Computational]\n    \\label{ex:sim}\nBody.\n\\end{exercise}\n"
+    out = prft.apply_markers(src, prft._DEFAULT_PRF_ENVS + ('exercise',))
+    assert "<!--PRFTITLE-START-->Computational<!--PRFTITLE-END-->" in out
+
+
+def test_prf_title_exercise_package_options_untouched():
+    """The default ``Exercise`` comes from the ``exercise`` package, whose
+    optional argument is key=value options, not a title: leave it alone."""
+    src = "\\begin{Exercise}[label=ex:foo, difficulty=2]\nBody.\n\\end{Exercise}\n"
+    assert _apply_prf(src) == src
+
+
+def test_prf_title_bracket_running_past_the_env_end_is_not_a_title():
+    """A body line opening with an interval ``[0,1)`` whose first unmatched
+    ``]`` comes after ``\\end{lemma}`` must not be taken as a title."""
+    src = "\\begin{lemma}\n[0,1) is half-open.\n\\end{lemma}\nSo is (0,1].\n"
+    assert _apply_prf(src) == src
+
+
+def test_prf_title_envs_from_config_include_exercise(tmp_path):
+    """An ``extra_environments`` entry mapping to ``exercise`` takes titles,
+    like one mapping to ``prf:*``; other directives (``solution``) don't."""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "extra_environments:\n"
+        "  exercise: exercise\n"
+        "  fact: prf:property\n"
+        "  solution: solution\n"
+    )
+    envs = prft._prf_envs_from_config(cfg)
+    assert 'exercise' in envs
+    assert 'fact' in envs
+    assert 'solution' not in envs
+
+
 # ── lstlisting brace-valued options (#185) ───────────────────────────────────
 #
 # Pandoc's lstlisting option parser reads a key's value as a single {...}

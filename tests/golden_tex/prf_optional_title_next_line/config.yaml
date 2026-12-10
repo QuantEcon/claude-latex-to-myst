@@ -1,0 +1,12 @@
+# The optional [title] written on the line after \begin{env}, as LaTeX
+# allows; and an exercise's title, carried onto {exercise} when the book maps
+# its exercise environment there.
+source_dir: "."
+output_dir: "."
+tmp_dir: "./tmp"
+
+extra_environments:
+  exercise: exercise
+
+chapters:
+  - { stem: input, title: "PRF Optional Title on the Next Line" }
