@@ -25,11 +25,15 @@ from ._helpers import convert_label_colons, outer_fence
 
 
 # A last body line after which the end-of-proof square must start a paragraph
-# of its own: a fence (math, code, directive), a list item or an indented
-# continuation, a table row, a heading or a label target (#229).
+# of its own (#229): a fence (math, code, directive), a ``$$`` display that
+# ``convert_equations`` left as a block, a marker a later pass decodes into a
+# fenced block (listing, algorithm, grid; pandoc may escape it as ``\<!--``),
+# a list item or an indented continuation, a table row, a heading or a label
+# target. Appended to any of these, " ◻" would unlabel an equation or break
+# a closing fence.
 _QED_OWN_PARAGRAPH_RE = re.compile(
-    r'^(?:\s|`{3,}|~{3,}|:{3,}|[-*+]\s|\d+[.)]\s|\(?[ivxlc]+\)\s|\||#'
-    r'|\([\w:.-]+\)=\s*$)'
+    r'^(?:\s|`{3,}|~{3,}|:{3,}|\$\$|\\?<!--|[-*+]\s|\d+[.)]\s'
+    r'|\(?[ivxlc]+\)\s|\||#|\([\w:.-]+\)=\s*$)'
 )
 
 

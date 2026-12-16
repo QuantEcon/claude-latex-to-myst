@@ -5454,14 +5454,31 @@ def test_qed_environment_appends_square_to_last_paragraph():
 
 @pytest.mark.parametrize('last', [
     '```',              # a math or code fence
+    '$$ (eq-s2)',       # a labelled display left as a $$ block
+    '$$',               # an unlabelled one
+    '<!--LISTING-END-->',        # a marker a later pass decodes
+    '\\<!--ALGORITHM-END--\\>',  # the same, as pandoc escapes it
     '- the last item',  # a list item
     '    continued',    # an indented continuation
     '| a | b |',        # a table row
+    '1. numbered',      # a numbered list item
+    '(ii) roman',       # a roman-numbered item
+    '## Heading',       # a heading
+    '(lbl-x)=',         # a label target
 ])
 def test_qed_environment_square_gets_own_paragraph(last):
     body = f'::: solution\nFirst.\n\n{last}\n:::\n'
     out = postprocess.convert_environment_divs(body, _qed_ctx())
     assert f'{last}\n\n◻\n' in out
+
+
+def test_qed_environment_square_after_nested_div_close():
+    """A body ending in a nested div's closing ``:::`` must not become
+    ``::: ◻``, which is no longer a closing fence."""
+    body = '::: solution\nFirst.\n\n::: aside\nInner.\n:::\n:::\n'
+    out = postprocess.convert_environment_divs(body, _qed_ctx())
+    assert '::: ◻' not in out
+    assert ':::\n\n◻\n' in out
 
 
 def test_qed_environment_no_second_square():
