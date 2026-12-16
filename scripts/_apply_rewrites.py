@@ -130,30 +130,50 @@ _PAGEREF_PAREN_RE = re.compile(
 _PAGEREF_INLINE_RE = re.compile(
     r'(?:[ \t]*,)?\s+(?:on|from)\s+(?:pages?|pp?\.)\s*[~ ]*' + _PAGEREF
 )
+# A reference command that names its target: \ref, \cref, \Cref, \eqref,
+# \autoref, \Autoref, and their starred forms.
+_REF_CMD = r'\\(?:[cC]ref|ref|eqref|[aA]utoref)\*?'
 _PAGEREF_COMMA_COMPANION_RE = re.compile(
-    r'(\\(?:[cC]ref|ref|eqref|autoref)\{([^}\\]*)\})'
-    r'[ \t]*,\s*' + _PAGE_WORD + r'\\pageref\{\2\}'
+    r'(' + _REF_CMD + r'\{\s*([^}\\\s]*)\s*\})'
+    r'[ \t]*,\s*' + _PAGE_WORD + r'\\pageref\{\s*\2\s*\}'
 )
-_PAGEREF_LOADBEARING_RE = re.compile(_PAGE_WORD + r'\\pageref\{([^}\\]*)\}')
+# Rule 4 takes the page word with every \pageref chained after it — a list
+# ("pages~\pageref{a}, \pageref{b} and~\pageref{c}") or a range
+# ("pp.~\pageref{a}--\pageref{b}") — so none is left for pandoc to drop.
+_PAGEREF_ONE = r'\\pageref\{[^}\\]*\}'
+_PAGEREF_CHAIN_SEP = r'\s*(?:,|and|--|–|-|to)(?:\s*and)?[\s~]*'
+_PAGEREF_LOADBEARING_RE = re.compile(
+    _PAGE_WORD + r'(' + _PAGEREF_ONE
+    + r'(?:' + _PAGEREF_CHAIN_SEP + _PAGEREF_ONE + r')*)'
+)
+_PAGEREF_LABEL_RE = re.compile(r'\\pageref\{([^}\\]*)\}')
 _PARAGRAPH_BREAK_RE = re.compile(r'\n[ \t]*\n')
+# A LaTeX comment: an unescaped ``%`` to the end of its line.
+_LATEX_COMMENT_RE = re.compile(r'(?<!\\)%[^\n]*')
 
 
 def _convert_loadbearing_pagerefs(text: str) -> str:
     """Rule 4: ``page~\\pageref{X}`` → ``\\cref{X}``, unless its paragraph
-    already references X (then it is redundant, and left as before)."""
+    already references X (then it is redundant, and left as before). A
+    reference in a ``%`` comment doesn't count: pandoc drops it."""
     breaks = [m.start() for m in _PARAGRAPH_BREAK_RE.finditer(text)]
+    # Blank out comments for the companion search, keeping every offset.
+    live = _LATEX_COMMENT_RE.sub(lambda c: ' ' * len(c.group(0)), text)
 
     def repl(m: re.Match) -> str:
-        label = m.group(1)
+        chain = m.group(1)
         i = bisect.bisect_left(breaks, m.start())
         lo = breaks[i - 1] if i else 0
         hi = breaks[i] if i < len(breaks) else len(text)
-        companion = re.compile(
-            r'\\(?:[cC]ref|ref|eqref|autoref)\{' + re.escape(label) + r'\}'
-        )
-        if companion.search(text, lo, hi):
-            return m.group(0)
-        return '\\cref{' + label + '}'
+        for label in _PAGEREF_LABEL_RE.findall(chain):
+            # A companion may list several targets: \cref{a,b}.
+            companion = re.compile(
+                _REF_CMD + r'\{(?:[^{}]*,)?\s*' + re.escape(label)
+                + r'\s*(?:,[^{}]*)?\}'
+            )
+            if companion.search(live, lo, hi):
+                return m.group(0)
+        return _PAGEREF_LABEL_RE.sub(r'\\cref{\1}', chain)
 
     return _PAGEREF_LOADBEARING_RE.sub(repl, text)
 

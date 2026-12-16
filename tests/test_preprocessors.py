@@ -514,6 +514,55 @@ def test_pageref_loadbearing_left_alone(src):
     assert rew.strip_orphan_pagerefs(src) == src
 
 
+@pytest.mark.parametrize("src,want", [
+    # Every \pageref chained after the page word converts, so none is left
+    # for pandoc to drop: a plural list, a comma list, a range.
+    (r"Pages~\pageref{a} and~\pageref{b} cover it.",
+     r"\cref{a} and~\cref{b} cover it."),
+    (r"pages~\pageref{a}, \pageref{b}, and~\pageref{c}.",
+     r"\cref{a}, \cref{b}, and~\cref{c}."),
+    (r"see pp.~\pageref{a}--\pageref{b}.",
+     r"see \cref{a}--\cref{b}."),
+])
+def test_pageref_loadbearing_chain_converts_every_reference(src, want):
+    assert rew.strip_orphan_pagerefs(src) == want
+
+
+@pytest.mark.parametrize("src", [
+    # Starred and capitalised companions, and one in a multi-target list,
+    # count as a reference to the same label.
+    r"\cref*{t:x} is key; see page~\pageref{t:x}.",
+    r"\Autoref{t:x} is key; see page~\pageref{t:x}.",
+    r"\cref{t:w,t:x} is key; see page~\pageref{t:x}.",
+    # A companion for any label in a chain leaves the whole chain alone.
+    r"\ref{b} holds; see pages~\pageref{a} and~\pageref{b}.",
+])
+def test_pageref_companion_forms_recognised(src):
+    assert rew.strip_orphan_pagerefs(src) == src
+
+
+def test_pageref_companion_in_a_comment_does_not_count():
+    """pandoc drops a ``%`` comment, so a reference there is no companion."""
+    src = "% See \\ref{x}.\nSee page~\\pageref{x} for details."
+    assert rew.strip_orphan_pagerefs(src) == (
+        "% See \\ref{x}.\nSee \\cref{x} for details."
+    )
+    # An escaped \% is text, not a comment: the reference after it counts.
+    kept = r"50\% of \ref{x} holds; see page~\pageref{x}."
+    assert rew.strip_orphan_pagerefs(kept) == kept
+
+
+def test_pageref_multi_target_companion_covers_each_page_reference():
+    """Copilot's example on #230: both page locators already have a companion."""
+    src = r"\cref{ex:a,ex:b} (statements: p.~\pageref{ex:a}, p.~\pageref{ex:b})"
+    assert rew.strip_orphan_pagerefs(src) == src
+
+
+def test_pageref_comma_companion_tolerates_spaces_in_label_braces():
+    src = r"by \eqref{ eq:a }, page~\pageref{eq:a}. So"
+    assert rew.strip_orphan_pagerefs(src) == r"by \eqref{ eq:a }. So"
+
+
 def test_pageref_companion_in_another_paragraph_does_not_count():
     """Only the page reference's own paragraph is searched for a companion."""
     src = "By \\ref{fa:x} it holds.\n\nSee page~\\pageref{fa:x} for more."

@@ -41,7 +41,8 @@ Rule 3: strip ", page~\pageref{X}" when the reference before the comma
 (`\ref`, `\cref`, `\Cref`, `\eqref`, `\autoref`) has the *same* label. Same
 label only: "\eqref{X}, page~\pageref{Y}" points at two things.
 
-Rule 4: turn a page reference still standing into `\cref{X}`, which the
+Rule 4: turn a page reference still standing into `\cref{X}` — with every
+`\pageref` chained after its page word, a list or a range — which the
 pipeline already renders as the target's kind and number, linked ("see
 Fact 3.1.2") — but only when nothing else in its paragraph references X. With
 a companion in the paragraph the page reference is redundant, not
@@ -64,8 +65,15 @@ Limits, none hit by the five books today:
 - A label on a text anchor, an `\item` or a footnote has no MyST target, so
   its `\cref` is an unresolved reference, which fails a `--strict` build
   where the old output was a silent "page .".
-- A range, `pp.~\pageref{a}--\pageref{b}`, converts the first reference and
-  leaves the second for pandoc to drop.
+- The companion search covers the whole paragraph, which is wider than the
+  fault it guards against: "Theorem~\ref{X} is key. For its proof, see
+  page~\pageref{X}." is left as before ("see page ."), though converting it
+  would read correctly. Narrowing it to the enclosing sentence or
+  parenthetical is possible later.
+- Rule 3 can leave a comma: "Theorem~\ref{X}, page~\pageref{X}, shows"
+  becomes "Theorem~\ref{X}, shows". Dropping the second comma too would be
+  wrong for "By \cref{X}, page~\pageref{X}, the map …", which has the same
+  shape.
 - Rule 1 (#158A) still deletes a bare "(see page~\pageref{X})" aside even
   when nothing else in the sentence points to X; whether to convert those
   instead is left open on #228.
