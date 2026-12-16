@@ -1,0 +1,9 @@
+# #228: page references that #158A's two strips leave behind. A comma-led
+# "page~\pageref{X}" after a reference to the same X is stripped; any other
+# page reference is the only pointer to its target and becomes a \cref.
+source_dir: "."
+output_dir: "."
+tmp_dir: "./tmp"
+
+chapters:
+  - { stem: input, title: "Pageref Companion and Load-bearing" }

@@ -453,12 +453,122 @@ def test_pageref_paren_wrapping_more_keeps_inner_ref():
     assert rew.strip_orphan_pagerefs(src) == r"(see, in particular, \cref{c:ibnl}), the map"
 
 
-def test_pageref_bare_loadbearing_not_touched():
-    """A bare ``page~\\pageref`` with no locator preposition and no
-    surrounding parens is left alone — without an ``on``/``from`` lead-in
-    we can't tell a redundant locator from load-bearing prose."""
-    src = r"Equation \eqref{X}, page~\pageref{Y}, shows the bound."
+@pytest.mark.parametrize("src,want", [
+    # Comma-led, after a reference to the same label (#228): the page
+    # clause is redundant and goes, as "on page" does.
+    (r"the Cram\'er--Wold device (fact~\ref{fa:cmtetc}, page~\pageref{fa:cmtetc})",
+     r"the Cram\'er--Wold device (fact~\ref{fa:cmtetc})"),
+    # Across a LaTeX line-wrap, after \eqref.
+    ("displayed in~\\eqref{eq:pia},\n    page~\\pageref{eq:pia}.  We discuss",
+     "displayed in~\\eqref{eq:pia}.  We discuss"),
+    # After \cref.
+    (r"by \cref{t:x}, page~\pageref{t:x}, the map",
+     r"by \cref{t:x}, the map"),
+])
+def test_pageref_comma_companion_same_label_stripped(src, want):
+    assert rew.strip_orphan_pagerefs(src) == want
+
+
+@pytest.mark.parametrize("src,want", [
+    # Load-bearing (#228): the page reference is the only pointer, so it
+    # becomes a \cref, which renders the target's kind and number.
+    ("rectangles\\footnote{See\n    page~\\pageref{eq:rectang} for more discussion.}",
+     "rectangles\\footnote{See\n    \\cref{eq:rectang} for more discussion.}"),
+    (r"linearly independent---see page~\pageref{fa:frie}).",
+     r"linearly independent---see \cref{fa:frie})."),
+    (r"(Existence is from the Cholesky decomposition; see page~\pageref{fa:chol}.)",
+     r"(Existence is from the Cholesky decomposition; see \cref{fa:chol}.)"),
+    # A list of page references.
+    ("determinants (see\n    page~\\pageref{fa:bpiv} and page~\\pageref{fa:det}),  we",
+     "determinants (see\n    \\cref{fa:bpiv} and \\cref{fa:det}),  we"),
+    # Abbreviated "p.~", as the Deep Learning book's solution headings write it.
+    (r"(statements: p.~\pageref{ex:ch2:7}, p.~\pageref{ex:ch2:8})",
+     r"(statements: \cref{ex:ch2:7}, \cref{ex:ch2:8})"),
+    # Comma-led but with a different label: the page names another target,
+    # so it is kept as a pointer, not dropped.
+    (r"Equation \eqref{X}, page~\pageref{Y}, shows the bound.",
+     r"Equation \eqref{X}, \cref{Y}, shows the bound."),
+    # Capitalised at the start of a sentence.
+    (r"Page~\pageref{t:x} has the proof.",
+     r"\cref{t:x} has the proof."),
+])
+def test_pageref_loadbearing_becomes_cref(src, want):
+    assert rew.strip_orphan_pagerefs(src) == want
+
+
+@pytest.mark.parametrize("src", [
+    # A label built from a macro names no fixed target (dp2's preamble).
+    r"\scalebox{0.6}{$\blacktriangleright$}\,p.~\pageref{Answer\CurrentExerciseNB}}",
+    # Nor is a macro label taken as rule 3's same-label companion.
+    r"by \ref{A\x}, page~\pageref{A\x}, the map",
+    # "page" inside a longer word is not the word "page".
+    r"the subpage~\pageref{x} macro",
+    # A reference to the same label in the paragraph makes the page
+    # reference redundant, not load-bearing: left as before, so a book's
+    # own cleanup still applies (the Deep Learning book's solution headings).
+    r"\paragraph{Exercise~\ref{ex:ch1:1} (statement: p.~\pageref{ex:ch1:1}): Backprop.}",
+    r"\paragraph{Exercises~\ref{ex:a} and~\ref{ex:b} (statements: p.~\pageref{ex:a}, p.~\pageref{ex:b}).}",
+    "Theorem~\\ref{t:x} is the key step.  For its proof, see\n    page~\\pageref{t:x}.",
+])
+def test_pageref_loadbearing_left_alone(src):
     assert rew.strip_orphan_pagerefs(src) == src
+
+
+@pytest.mark.parametrize("src,want", [
+    # Every \pageref chained after the page word converts, so none is left
+    # for pandoc to drop: a plural list, a comma list, a range.
+    (r"Pages~\pageref{a} and~\pageref{b} cover it.",
+     r"\cref{a} and~\cref{b} cover it."),
+    (r"pages~\pageref{a}, \pageref{b}, and~\pageref{c}.",
+     r"\cref{a}, \cref{b}, and~\cref{c}."),
+    (r"see pp.~\pageref{a}--\pageref{b}.",
+     r"see \cref{a}--\cref{b}."),
+])
+def test_pageref_loadbearing_chain_converts_every_reference(src, want):
+    assert rew.strip_orphan_pagerefs(src) == want
+
+
+@pytest.mark.parametrize("src", [
+    # Starred and capitalised companions, and one in a multi-target list,
+    # count as a reference to the same label.
+    r"\cref*{t:x} is key; see page~\pageref{t:x}.",
+    r"\Autoref{t:x} is key; see page~\pageref{t:x}.",
+    r"\cref{t:w,t:x} is key; see page~\pageref{t:x}.",
+    # A companion for any label in a chain leaves the whole chain alone.
+    r"\ref{b} holds; see pages~\pageref{a} and~\pageref{b}.",
+])
+def test_pageref_companion_forms_recognised(src):
+    assert rew.strip_orphan_pagerefs(src) == src
+
+
+def test_pageref_companion_in_a_comment_does_not_count():
+    """pandoc drops a ``%`` comment, so a reference there is no companion."""
+    src = "% See \\ref{x}.\nSee page~\\pageref{x} for details."
+    assert rew.strip_orphan_pagerefs(src) == (
+        "% See \\ref{x}.\nSee \\cref{x} for details."
+    )
+    # An escaped \% is text, not a comment: the reference after it counts.
+    kept = r"50\% of \ref{x} holds; see page~\pageref{x}."
+    assert rew.strip_orphan_pagerefs(kept) == kept
+
+
+def test_pageref_multi_target_companion_covers_each_page_reference():
+    """Copilot's example on #230: both page locators already have a companion."""
+    src = r"\cref{ex:a,ex:b} (statements: p.~\pageref{ex:a}, p.~\pageref{ex:b})"
+    assert rew.strip_orphan_pagerefs(src) == src
+
+
+def test_pageref_comma_companion_tolerates_spaces_in_label_braces():
+    src = r"by \eqref{ eq:a }, page~\pageref{eq:a}. So"
+    assert rew.strip_orphan_pagerefs(src) == r"by \eqref{ eq:a }. So"
+
+
+def test_pageref_companion_in_another_paragraph_does_not_count():
+    """Only the page reference's own paragraph is searched for a companion."""
+    src = "By \\ref{fa:x} it holds.\n\nSee page~\\pageref{fa:x} for more."
+    assert rew.strip_orphan_pagerefs(src) == (
+        "By \\ref{fa:x} it holds.\n\nSee \\cref{fa:x} for more."
+    )
 
 
 # ── \paragraph run-in headings (issue #160B) ─────────────────────────────────

@@ -8,6 +8,7 @@ Usage:
     _apply_rewrites.py CONFIG_PATH TEX_FILE
 """
 
+import bisect
 import re
 import sys
 from pathlib import Path
@@ -100,9 +101,28 @@ _DECLARATION_FORMS = {
 #   2. inline companion clause — ``[,] on page~\pageref{X}`` /
 #      ``from page~\pageref{X}`` / ``on p.~\pageref{X}``. A locator preposition
 #      (``on``/``from``) is required, so a bare load-bearing "page~\pageref" is
-#      never touched; ``\s+`` between the preposition and ``page`` absorbs the
+#      never stripped here (rule 4 converts it); ``\s+`` between the
+#      preposition and ``page`` absorbs the
 #      LaTeX line-wrap ``\cref{X} on\n    page~\pageref{X}``.
+#
+# Then two more (#228), for what the first two leave:
+#   3. comma-led companion — ``\ref{X}, page~\pageref{X}``, as in
+#      "(fact~\ref{X}, page~\pageref{X})". Stripped only when the reference
+#      before the comma has the *same* label, so the clause is certainly
+#      redundant; ``\eqref{X}, page~\pageref{Y}`` is left for rule 4.
+#   4. load-bearing — a ``page~\pageref{X}`` still standing, with no
+#      reference to X anywhere in its paragraph, is the only pointer to X
+#      ("See page~\pageref{X} for more", "see page~\pageref{a} and
+#      page~\pageref{b}"). Dropping it would leave "See page  for more", so
+#      it becomes ``\cref{X}``, which renders the target's kind and number as
+#      a link. With a reference to X in the paragraph it is redundant, and is
+#      left as before: the Deep Learning book's "\ref{X} (statement:
+#      p.~\pageref{X})" headings are cleaned by its own postprocess rewrite,
+#      and converting them would print the exercise twice. A label holding a
+#      macro (dp2's preamble builds one from ``\CurrentExerciseNB``) is left
+#      alone: it names no fixed target.
 _PAGEREF = r'\\pageref\{[^}]*\}'
+_PAGE_WORD = r'(?<![A-Za-z])(?:[Pp]ages?|pp?\.)\s*[~ ]*'
 _PAGEREF_PAREN_RE = re.compile(
     r'[ \t]*\(\s*(?:see\s+|on\s+|from\s+)?(?:pages?|pp?\.)\s*[~ ]*'
     + _PAGEREF + r'\s*\)'
@@ -110,12 +130,61 @@ _PAGEREF_PAREN_RE = re.compile(
 _PAGEREF_INLINE_RE = re.compile(
     r'(?:[ \t]*,)?\s+(?:on|from)\s+(?:pages?|pp?\.)\s*[~ ]*' + _PAGEREF
 )
+# A reference command that names its target: \ref, \cref, \Cref, \eqref,
+# \autoref, \Autoref, and their starred forms.
+_REF_CMD = r'\\(?:[cC]ref|ref|eqref|[aA]utoref)\*?'
+_PAGEREF_COMMA_COMPANION_RE = re.compile(
+    r'(' + _REF_CMD + r'\{\s*([^}\\\s]*)\s*\})'
+    r'[ \t]*,\s*' + _PAGE_WORD + r'\\pageref\{\s*\2\s*\}'
+)
+# Rule 4 takes the page word with every \pageref chained after it — a list
+# ("pages~\pageref{a}, \pageref{b} and~\pageref{c}") or a range
+# ("pp.~\pageref{a}--\pageref{b}") — so none is left for pandoc to drop.
+_PAGEREF_ONE = r'\\pageref\{[^}\\]*\}'
+_PAGEREF_CHAIN_SEP = r'\s*(?:,|and|--|–|-|to)(?:\s*and)?[\s~]*'
+_PAGEREF_LOADBEARING_RE = re.compile(
+    _PAGE_WORD + r'(' + _PAGEREF_ONE
+    + r'(?:' + _PAGEREF_CHAIN_SEP + _PAGEREF_ONE + r')*)'
+)
+_PAGEREF_LABEL_RE = re.compile(r'\\pageref\{([^}\\]*)\}')
+_PARAGRAPH_BREAK_RE = re.compile(r'\n[ \t]*\n')
+# A LaTeX comment: an unescaped ``%`` to the end of its line.
+_LATEX_COMMENT_RE = re.compile(r'(?<!\\)%[^\n]*')
+
+
+def _convert_loadbearing_pagerefs(text: str) -> str:
+    """Rule 4: ``page~\\pageref{X}`` → ``\\cref{X}``, unless its paragraph
+    already references X (then it is redundant, and left as before). A
+    reference in a ``%`` comment doesn't count: pandoc drops it."""
+    breaks = [m.start() for m in _PARAGRAPH_BREAK_RE.finditer(text)]
+    # Blank out comments for the companion search, keeping every offset.
+    live = _LATEX_COMMENT_RE.sub(lambda c: ' ' * len(c.group(0)), text)
+
+    def repl(m: re.Match) -> str:
+        chain = m.group(1)
+        i = bisect.bisect_left(breaks, m.start())
+        lo = breaks[i - 1] if i else 0
+        hi = breaks[i] if i < len(breaks) else len(text)
+        for label in _PAGEREF_LABEL_RE.findall(chain):
+            # A companion may list several targets: \cref{a,b}.
+            companion = re.compile(
+                _REF_CMD + r'\{(?:[^{}]*,)?\s*' + re.escape(label)
+                + r'\s*(?:,[^{}]*)?\}'
+            )
+            if companion.search(live, lo, hi):
+                return m.group(0)
+        return _PAGEREF_LABEL_RE.sub(r'\\cref{\1}', chain)
+
+    return _PAGEREF_LOADBEARING_RE.sub(repl, text)
 
 
 def strip_orphan_pagerefs(text: str) -> str:
-    """Drop redundant ``on page~\\pageref{X}`` locator clauses (#158A)."""
+    """Drop redundant ``on page~\\pageref{X}`` locator clauses (#158A), and
+    turn a load-bearing ``page~\\pageref{X}`` into ``\\cref{X}`` (#228)."""
     text = _PAGEREF_PAREN_RE.sub('', text)
     text = _PAGEREF_INLINE_RE.sub('', text)
+    text = _PAGEREF_COMMA_COMPANION_RE.sub(r'\1', text)
+    text = _convert_loadbearing_pagerefs(text)
     return text
 
 
@@ -331,7 +400,10 @@ def main():
     # {grid} for a paired enumerate; it strips the count for the rest.)
 
     # 3d. Strip redundant ``on page~\pageref{X}`` locator clauses — pandoc
-    # drops \pageref and strands "on page ." in single-page HTML (#158A).
+    # drops \pageref and strands "on page ." in single-page HTML (#158A) —
+    # and turn a load-bearing page reference into ``\cref`` (#228). Runs
+    # before ``preprocess.rewrites``: a book rewrite of ``page~\pageref``
+    # belongs in ``preprocess.strip``, which runs first.
     text = strip_orphan_pagerefs(text)
 
     # 4. Search-and-replace: { from: regex, to: replacement }

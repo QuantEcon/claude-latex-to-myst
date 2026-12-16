@@ -219,6 +219,7 @@ def test_golden_tex_seeded():
         'multline_gather_labels',         # 037
         'derived_heading_anchor_suppressed',  # 058 / #194
         'starred_section_unnumbered',     # 059 / #160A
+        'pageref_companion_and_loadbearing',  # 061 / #228
     }
     missing = required - cases
     assert not missing, f'golden_tex missing seeded reproducer cases: {sorted(missing)}'
