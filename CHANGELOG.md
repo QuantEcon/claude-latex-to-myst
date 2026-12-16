@@ -16,6 +16,33 @@ Deep-Learning book) is in production
 on this pipeline — tagging earlier would freeze a contract that consumers
 haven't validated. Everything below is on `main` and available now.
 
+### Fixed — a page reference that is the only pointer becomes a link, and a comma-led one beside its companion goes (#228)
+
+**Page references no longer strand a bare "page" on the web.** The *Primer*
+printed "See page  for more discussion of rectangles", "(fact 6.1.6, page )"
+and "(see page  and page )" — nine in seven chapters; *Economic Networks*
+"displayed in (4.2), page .". pandoc drops `\pageref` and keeps the word.
+
+`strip_orphan_pagerefs` (#158A) removed a page reference only inside a bare
+parenthetical or after "on"/"from". It now also strips ", page~\pageref{X}"
+after a reference to the same X (`\ref`, `\cref`, `\Cref`, `\eqref`,
+`\autoref`), and turns a page reference still standing into `\cref{X}` when
+nothing else in its paragraph references X: there it is the only pointer, and
+now renders as the target's kind and number, linked ("see Fact 3.1.2"). With
+a reference to X in the paragraph it is left as before, so the Deep Learning
+book's "Exercise 1.1 (statement: p. )" headings, which its own rewrite
+cleans, don't become "Exercise 1.1 (statement: Exercise 1.1)". A label
+holding a macro is left alone.
+A target with no number (a label on `equation*`) renders as a bare
+"Equation"; the *Primer*'s two are linked book-side.
+
+Run over every `.tex` file of the five books with each book's config,
+book-dp1, book-dp2 and the Deep Learning book are unchanged; the *Primer*
+changes at its nine page references and *Economic Networks* at one. A full
+conversion of the *Primer* changes those nine sentences and nothing else, and
+builds clean with `--strict` on `qe-v17`.
+Lesson [061](lessons/061-a-page-reference-can-be-the-only-pointer.md).
+
 ### Fixed — a title on the line after `\begin{…}` is kept, and exercises keep theirs (#226)
 
 **15 named blocks in *A Primer in Econometric Theory* get their names back
