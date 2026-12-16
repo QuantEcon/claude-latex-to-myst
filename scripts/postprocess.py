@@ -334,6 +334,7 @@ _CONFIG_SCHEMA: dict = {
     'whitespace_compression': ((str,),               False),
     'extra_environments':     ((dict, type(None)),   False),
     'skip_environments':      ((list, type(None)),   False),
+    'qed_environments':       ((list, type(None)),   False),
     'cross_ref_routing':      ((list, type(None)),   False),
     'doubled_noun_refs':      ((list, type(None)),   False),
     'preprocess':             ((dict, type(None)),   False),

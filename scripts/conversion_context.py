@@ -193,6 +193,11 @@ class ConversionContext:
     # to a secondary label is rewritten to the primary — refs then render the
     # true section number. Global across the book (refs cross chapters).
     heading_label_aliases: dict = field(default_factory=dict)
+    # LaTeX environments whose blocks end with an end-of-proof square, as
+    # pandoc ends a ``proof`` (#229). For a book that defines one as a proof,
+    # e.g. the Primer's ``\newenvironment{solution}{\proof[…]}{\endproof}``;
+    # pandoc can't see that, so the square is added in ``envs``.
+    qed_environments: set = field(default_factory=set)
     # Prose nouns before ``{ref}``-routed targets that render a noun under
     # qe-v8 book-mode numbering (#184). Mirrors the built-in
     # ``refs._DOUBLED_SECTION_NOUN_REFS`` (``[(noun, (prefix, …)), …]``) but
@@ -268,6 +273,13 @@ class ConversionContext:
                 f"got {type(skip_envs).__name__}"
             )
         env_skip = set(DEFAULT_ENV_SKIP) | set(skip_envs)
+
+        qed_envs = config.get('qed_environments') or []
+        if not isinstance(qed_envs, (list, tuple, set)):
+            raise SystemExit(
+                f"config.qed_environments must be a list, "
+                f"got {type(qed_envs).__name__}"
+            )
 
         # cross-ref routing extras.
         cross_ref_routing: list[tuple[tuple[str, ...], str]] = []
@@ -444,6 +456,7 @@ class ConversionContext:
             counters=FileCounters(),
             figure_ext_map=figure_ext_map,
             heading_label_aliases=heading_label_aliases,
+            qed_environments=set(qed_envs),
         )
 
 

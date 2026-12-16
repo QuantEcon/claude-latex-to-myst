@@ -220,6 +220,7 @@ def test_golden_tex_seeded():
         'derived_heading_anchor_suppressed',  # 058 / #194
         'starred_section_unnumbered',     # 059 / #160A
         'pageref_companion_and_loadbearing',  # 061 / #228
+        'qed_solution_and_display_math',  # 062 / #229
     }
     missing = required - cases
     assert not missing, f'golden_tex missing seeded reproducer cases: {sorted(missing)}'

@@ -68,10 +68,11 @@ Severity legend: 🔴 high · 🟡 medium · 🟢 low
 | 059 | [`\section*` is unnumbered and pandoc says so with a `.unnumbered` class — dropping it lets book numbering number the heading AND advance the counter; re-emitting it needs a renderer that parses heading attribute blocks (`qe-v10`)](lessons/059-starred-sections-need-heading-attribute-blocks.md) | post-processing | 🟡 | codified |
 | 060 | [LaTeX takes an environment's optional `[title]` after spaces and one line break — a same-line-only match drops every title in a book that writes it on the next line, silently](lessons/060-optional-title-can-follow-a-line-break.md) | preprocess | 🟡 | codified |
 | 061 | [A page reference is redundant only beside a companion reference to the same target — otherwise it is the only pointer, and must become a reference, not be dropped](lessons/061-a-page-reference-can-be-the-only-pointer.md) | preprocess | 🟡 | codified |
+| 062 | [The renderer draws no end-of-proof mark — pandoc's "◻" is the only one, so a square left on its own line must be kept, and a book's own proof-like environment must be given one](lessons/062-the-renderer-draws-no-end-of-proof-mark.md) | post-processing | 🟢 | codified |
 
 ## By category
 
-- **post-processing:** 001, 004, 005, 007, 008, 011, 012, 014, 015, 016, 018, 019, 020, 021, 022, 023, 025, 026, 032, 033, 034, 037, 043, 045, 049, 050, 054, 055, 057, 058, 059
+- **post-processing:** 001, 004, 005, 007, 008, 011, 012, 014, 015, 016, 018, 019, 020, 021, 022, 023, 025, 026, 032, 033, 034, 037, 043, 045, 049, 050, 054, 055, 057, 058, 059, 062
 - **regex-safety:** 002, 017, 024, 031, 035, 036, 052, 056
 - **pandoc:** 027, 047
 - **preprocess:** 028, 029, 030, 039, 044, 048, 051, 053, 060, 061
@@ -121,7 +122,8 @@ coverage.**
   property of our own preprocessor — it must accept the whitespace LaTeX
   accepts before an optional argument), 061 (a property of our own
   preprocessor — a strip must test what makes the text redundant, not the
-  shape around it).
+  shape around it), 062 (a property of our own transform — it dropped
+  pandoc's square on a stale claim about the renderer).
 
 ## Open (gaps to close on the next book)
 

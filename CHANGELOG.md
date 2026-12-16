@@ -16,6 +16,27 @@ Deep-Learning book) is in production
 on this pipeline — tagging earlier would freeze a contract that consumers
 haven't validated. Everything below is on `main` and available now.
 
+### Fixed — the end-of-proof square after a display, and on a book's proof-like solutions (#229)
+
+**Every proof and solution in the *Primer* now ends with its square, as in the
+PDF**: one proof and 168 solutions had none. Three proofs each in book-dp2 and
+*Economic Networks* get theirs back too.
+
+The renderer draws no end-of-proof mark; pandoc's "◻" is the only one. When a
+proof ends in a display, `convert_equations` leaves that square alone on a
+line, and `convert_environment_divs` dropped it, believing the renderer adds
+its own. It is now kept. A new config list, `qed_environments`, names a
+book's environments that end like a proof — the *Primer* defines `solution`
+as one — and each block of them ends with "◻", on the last paragraph or as a
+paragraph of its own after a fence, list, table or heading.
+
+Converting all five books before and after: book-dp1 and the Deep Learning
+book are unchanged; book-dp2 and *Economic Networks* gain the square on three
+proofs each, ending in a display; the *Primer*, with `qed_environments:
+[solution]`, on its one proof and 168 solutions, and nothing else. It builds
+clean with `--strict` on `qe-v17`.
+Lesson [062](lessons/062-the-renderer-draws-no-end-of-proof-mark.md).
+
 ### Fixed — a page reference that is the only pointer becomes a link, and a comma-led one beside its companion goes (#228)
 
 **Page references no longer strand a bare "page" on the web.** The *Primer*
