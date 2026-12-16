@@ -97,6 +97,13 @@ extra_files:
 #   - columns
 #   - framed
 
+# Use ``qed_environments`` for environments the book defines as proofs
+# (``\newenvironment{solution}{\proof...}{\endproof}``): each block then ends
+# with the end-of-proof square "◻", as pandoc ends a ``proof``.
+#
+# qed_environments:
+#   - solution
+
 # --- Frontmatter style ------------------------------------------------------
 
 # Two valid MyST conventions for the chapter heading + label:

@@ -24,6 +24,19 @@ from conversion_context import current_context
 from ._helpers import convert_label_colons, outer_fence
 
 
+# A last body line after which the end-of-proof square must start a paragraph
+# of its own (#229): a fence (math, code, directive), a ``$$`` display that
+# ``convert_equations`` left as a block, a marker a later pass decodes into a
+# fenced block (listing, algorithm, grid; pandoc may escape it as ``\<!--``),
+# a list item or an indented continuation, a table row, a heading or a label
+# target. Appended to any of these, " ◻" would unlabel an equation or break
+# a closing fence.
+_QED_OWN_PARAGRAPH_RE = re.compile(
+    r'^(?:\s|`{3,}|~{3,}|:{3,}|\$\$|\\?<!--|[-*+]\s|\d+[.)]\s'
+    r'|\(?[ivxlc]+\)\s|\||#|\([\w:.-]+\)=\s*$)'
+)
+
+
 def convert_environment_divs(text: str, ctx=None) -> str:
     """Convert ::: envname ... ::: blocks to MyST directives.
 
@@ -173,9 +186,11 @@ def convert_environment_divs(text: str, ctx=None) -> str:
                     if rest:
                         clean_body.append(rest)
                     continue
-                # Remove QED symbol
-                if bline.strip() == '◻':
-                    continue
+                # A "◻" alone on a line is pandoc's end-of-proof square after
+                # a display or a list: ``convert_equations`` has already moved
+                # the display into a fenced block, leaving the square behind.
+                # Keep it (#229) — the renderer draws no mark of its own, so
+                # dropping it left such proofs without one.
                 clean_body.append(bline)
 
             # Unwrap any skip-env divs (center / minipage / multicols)
@@ -207,6 +222,17 @@ def convert_environment_divs(text: str, ctx=None) -> str:
                 clean_body.pop(0)
             while clean_body and clean_body[-1].strip() == '':
                 clean_body.pop()
+
+            # End a block of a configured environment with the square, as
+            # pandoc ends a ``proof`` (#229): on the last paragraph, or as a
+            # paragraph of its own after a fence, list, table or heading.
+            if (env_name in ctx.qed_environments and clean_body
+                    and not clean_body[-1].rstrip().endswith('◻')):
+                last = clean_body[-1]
+                if _QED_OWN_PARAGRAPH_RE.match(last):
+                    clean_body.extend(['', '◻'])
+                else:
+                    clean_body[-1] = last.rstrip() + ' ◻'
 
             # A title carrying a cross-reference CANNOT go in the directive
             # argument: a role inside a prf directive argument poisons

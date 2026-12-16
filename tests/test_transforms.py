@@ -5415,6 +5415,95 @@ def test_proof_div_emits_nonumber():
     assert '```{prf:proof}\n:nonumber:' in out
 
 
+# ── End-of-proof square (#229) ───────────────────────────────────────────────
+
+
+def _qed_ctx(qed=('solution',)):
+    from conversion_context import ConversionContext
+    return ConversionContext.from_config({
+        'source_dir': '.',
+        'extra_environments': {'solution': 'solution', 'exercise': 'exercise'},
+        'qed_environments': list(qed),
+    })
+
+
+def test_proof_ending_in_display_keeps_its_square():
+    """pandoc appends the square after a proof's closing display;
+    ``convert_equations`` has moved the display into a fence by now, leaving
+    "◻" alone on a line. It used to be dropped, so such proofs had none."""
+    body = (
+        '::: proof\n'
+        '*Proof.* It follows that\n'
+        '\n'
+        '```{math}\n'
+        'x = y\n'
+        '```\n'
+        '\n'
+        '◻\n'
+        ':::\n'
+    )
+    out = postprocess.convert_environment_divs(body)
+    assert '```\n\n◻\n````' in out
+
+
+def test_qed_environment_appends_square_to_last_paragraph():
+    body = '::: solution\nSince $A$ is invertible, the claim follows.\n:::\n'
+    out = postprocess.convert_environment_divs(body, _qed_ctx())
+    assert 'the claim follows. ◻\n```' in out
+
+
+@pytest.mark.parametrize('last', [
+    '```',              # a math or code fence
+    '$$ (eq-s2)',       # a labelled display left as a $$ block
+    '$$',               # an unlabelled one
+    '<!--LISTING-END-->',        # a marker a later pass decodes
+    '\\<!--ALGORITHM-END--\\>',  # the same, as pandoc escapes it
+    '- the last item',  # a list item
+    '    continued',    # an indented continuation
+    '| a | b |',        # a table row
+    '1. numbered',      # a numbered list item
+    '(ii) roman',       # a roman-numbered item
+    '## Heading',       # a heading
+    '(lbl-x)=',         # a label target
+])
+def test_qed_environment_square_gets_own_paragraph(last):
+    body = f'::: solution\nFirst.\n\n{last}\n:::\n'
+    out = postprocess.convert_environment_divs(body, _qed_ctx())
+    assert f'{last}\n\n◻\n' in out
+
+
+def test_qed_environment_square_after_nested_div_close():
+    """A body ending in a nested div's closing ``:::`` must not become
+    ``::: ◻``, which is no longer a closing fence."""
+    body = '::: solution\nFirst.\n\n::: aside\nInner.\n:::\n:::\n'
+    out = postprocess.convert_environment_divs(body, _qed_ctx())
+    assert '::: ◻' not in out
+    assert ':::\n\n◻\n' in out
+
+
+def test_qed_environment_no_second_square():
+    body = '::: solution\nDone. ◻\n:::\n'
+    out = postprocess.convert_environment_divs(body, _qed_ctx())
+    assert out.count('◻') == 1
+
+
+def test_environment_not_configured_gets_no_square():
+    body = '::: solution\nSince $A$ is invertible, the claim follows.\n:::\n'
+    out = postprocess.convert_environment_divs(body, _qed_ctx(qed=()))
+    assert '◻' not in out
+    # Nor does the default ``Answer`` mapping to {solution} get one.
+    out = postprocess.convert_environment_divs(
+        '::: Answer\nThe claim follows.\n:::\n', _qed_ctx())
+    assert '◻' not in out
+
+
+def test_qed_environments_must_be_a_list():
+    from conversion_context import ConversionContext
+    with pytest.raises(SystemExit, match='qed_environments must be a list'):
+        ConversionContext.from_config(
+            {'source_dir': '.', 'qed_environments': 'solution'})
+
+
 # ── \not composite normalization (#142) ──────────────────────────────────────
 
 

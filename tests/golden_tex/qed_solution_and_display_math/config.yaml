@@ -1,0 +1,16 @@
+# #229: the end-of-proof square. A book whose `solution` environment is a
+# proof lists it in `qed_environments`, and each solution ends with the square,
+# as pandoc ends a proof. A proof ending in a display keeps pandoc's square,
+# which used to be dropped once the display moved into a fence.
+source_dir: "."
+output_dir: "."
+tmp_dir: "./tmp"
+
+extra_environments:
+  exercise: exercise
+  solution: solution
+
+qed_environments: [solution]
+
+chapters:
+  - { stem: input, title: "QED Square" }

@@ -408,7 +408,9 @@ def cleanup_typography(text: str) -> str:
         flags=re.MULTILINE
     )
 
-    # Remove \qedhere (LaTeX proof ending marker; sphinx-proof adds its own)
+    # Remove \qedhere (it places LaTeX's end-of-proof mark inside a display).
+    # The renderer draws no mark of its own; the square comes from pandoc's
+    # "◻", which ``transforms.envs`` keeps (#229).
     text = text.replace('\\qedhere', '')
 
     # Fix pandoc-escaped brackets \[ and \] outside math blocks.
