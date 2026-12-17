@@ -436,14 +436,64 @@ def test_pageref_inline_clause_stripped(src, want):
      r"fixed point theorem, the ADP"),
     (r"Neumann series lemma (page~\pageref{t:nslbs}). See also",
      r"Neumann series lemma. See also"),
-    # "(see p.~…)" filler word inside the paren.
-    (r"measure theory (see p.~\pageref{l:scheffe}). Standard",
-     r"measure theory. Standard"),
-    (r"partial order (see page~\pageref{eq:cpor}).",
-     r"partial order."),
+    # "(see p.~…)" filler word inside the paren, with a reference to the
+    # same label in the paragraph: the page reference is redundant.
+    (r"By \cref{l:scheffe}, measure theory (see p.~\pageref{l:scheffe}). Standard",
+     r"By \cref{l:scheffe}, measure theory. Standard"),
+    (r"Order (\ref{eq:cpor}) is a partial order (see page~\pageref{eq:cpor}).",
+     r"Order (\ref{eq:cpor}) is a partial order."),
+    # "(on page~…)" and "(from page~…)" go whatever the paragraph holds.
+    (r"the bound (on page~\pageref{eq:b}) holds",
+     r"the bound holds"),
 ])
 def test_pageref_parenthetical_clause_stripped(src, want):
     assert rew.strip_orphan_pagerefs(src) == want
+
+
+@pytest.mark.parametrize("src,want", [
+    # "(see page~…)" with no reference to the label in its paragraph is the
+    # only pointer to it, so it becomes a reference (#228, proposal 3).
+    (r"the residual projection (see page~\pageref{eq:ann0}). Then",
+     r"the residual projection (see \cref{eq:ann0}). Then"),
+    (r"measure theory (see p.~\pageref{l:scheffe}). Standard",
+     r"measure theory (see \cref{l:scheffe}). Standard"),
+    # Across a LaTeX line-wrap.
+    ("is globally stable (see\n    page~\\pageref{p:kue}).",
+     "is globally stable (see\n    \\cref{p:kue})."),
+    # A reference to the same label in another paragraph doesn't count.
+    ("By \\ref{eq:ann0} it holds.\n\nThe projection (see page~\\pageref{eq:ann0}).",
+     "By \\ref{eq:ann0} it holds.\n\nThe projection (see \\cref{eq:ann0})."),
+    # Nor does one in a comment.
+    ("% \\ref{eq:ann0}\nThe projection (see page~\\pageref{eq:ann0}).",
+     "% \\ref{eq:ann0}\nThe projection (see \\cref{eq:ann0})."),
+])
+def test_pageref_see_parenthetical_without_companion_becomes_cref(src, want):
+    assert rew.strip_orphan_pagerefs(src) == want
+
+
+@pytest.mark.parametrize("src", [
+    # A label at the start of a list, as the Primer writes it ...
+    "\\begin{enumerate}\n        \\label{enum:nu}\n    \\item $P(\\RR) = 1$\n\\end{enumerate}\n\n"
+    "Since $P$ is countably additive (see page~\\pageref{enum:nu}) and",
+    # ... with a comment between, or on an item, with or without its own label text.
+    "\\begin{enumerate}[(i)] % the axioms\n  \\label{enum:nu}\n\\item a\n\\end{enumerate}\n\n"
+    "It is additive (see page~\\pageref{enum:nu}) and",
+    "\\begin{itemize}\n\\item[(a)] \\label{it:a} first\n\\end{itemize}\n\n"
+    "By the first (see page~\\pageref{it:a}) we",
+])
+def test_pageref_see_parenthetical_to_a_list_label_still_stripped(src):
+    """A list or list item has no target on the web: a reference to it
+    renders empty, so the aside goes as before."""
+    out = rew.strip_orphan_pagerefs(src)
+    assert "pageref" not in out and "cref" not in out
+    assert "(see" not in out
+
+
+def test_pageref_bare_parenthetical_without_companion_still_stripped():
+    """A bare "(page~…)" goes even with no companion: the sentence names
+    what it points to."""
+    src = r"Now apply the Pythagorean law (page~\pageref{fa:pythag}). Part"
+    assert rew.strip_orphan_pagerefs(src) == r"Now apply the Pythagorean law. Part"
 
 
 def test_pageref_paren_wrapping_more_keeps_inner_ref():

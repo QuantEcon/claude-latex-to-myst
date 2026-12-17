@@ -98,6 +98,13 @@ _DECLARATION_FORMS = {
 #      the". A parenthetical that wraps *more* than the page ref (e.g.
 #      ``(see, in particular, \cref{Y} on page~\pageref{X})``) is left for the
 #      inline pass, which strips only the inner clause and keeps "(… \cref{Y})".
+#      A "(see page~\pageref{X})" with no reference to X in its paragraph is
+#      the only pointer to X, so it is kept for rule 4, which turns it into
+#      "(see \cref{X})" (#228) — unless X labels a list or a list item,
+#      which has no target on the web (the reference would render empty,
+#      and ``--strict`` doesn't catch it). A bare "(page~\pageref{X})" still goes: the
+#      sentence names what it points to, as in "the Pythagorean law
+#      (page~\pageref{fa:pythag})".
 #   2. inline companion clause — ``[,] on page~\pageref{X}`` /
 #      ``from page~\pageref{X}`` / ``on p.~\pageref{X}``. A locator preposition
 #      (``on``/``from``) is required, so a bare load-bearing "page~\pageref" is
@@ -124,7 +131,7 @@ _DECLARATION_FORMS = {
 _PAGEREF = r'\\pageref\{[^}]*\}'
 _PAGE_WORD = r'(?<![A-Za-z])(?:[Pp]ages?|pp?\.)\s*[~ ]*'
 _PAGEREF_PAREN_RE = re.compile(
-    r'[ \t]*\(\s*(?:see\s+|on\s+|from\s+)?(?:pages?|pp?\.)\s*[~ ]*'
+    r'[ \t]*\(\s*(see\s+|on\s+|from\s+)?(?:pages?|pp?\.)\s*[~ ]*'
     + _PAGEREF + r'\s*\)'
 )
 _PAGEREF_INLINE_RE = re.compile(
@@ -152,26 +159,68 @@ _PARAGRAPH_BREAK_RE = re.compile(r'\n[ \t]*\n')
 _LATEX_COMMENT_RE = re.compile(r'(?<!\\)%[^\n]*')
 
 
-def _convert_loadbearing_pagerefs(text: str) -> str:
-    """Rule 4: ``page~\\pageref{X}`` → ``\\cref{X}``, unless its paragraph
-    already references X (then it is redundant, and left as before). A
-    reference in a ``%`` comment doesn't count: pandoc drops it."""
+def _companion_finder(text: str):
+    """Return ``has_companion(pos, label)``: whether the paragraph holding
+    offset ``pos`` of ``text`` references ``label``. A reference in a ``%``
+    comment doesn't count: pandoc drops it."""
     breaks = [m.start() for m in _PARAGRAPH_BREAK_RE.finditer(text)]
     # Blank out comments for the companion search, keeping every offset.
     live = _LATEX_COMMENT_RE.sub(lambda c: ' ' * len(c.group(0)), text)
 
-    def repl(m: re.Match) -> str:
-        chain = m.group(1)
-        i = bisect.bisect_left(breaks, m.start())
+    def has_companion(pos: int, label: str) -> bool:
+        i = bisect.bisect_left(breaks, pos)
         lo = breaks[i - 1] if i else 0
         hi = breaks[i] if i < len(breaks) else len(text)
+        # A companion may list several targets: \cref{a,b}.
+        companion = re.compile(
+            _REF_CMD + r'\{(?:[^{}]*,)?\s*' + re.escape(label)
+            + r'\s*(?:,[^{}]*)?\}'
+        )
+        return bool(companion.search(live, lo, hi))
+
+    return has_companion
+
+
+def _labels_a_list(live: str, label: str) -> bool:
+    """Whether ``\\label{label}`` stands at the start of a list or of a list
+    item (``\\begin{enumerate}\\label{X}``, ``\\item\\label{X}``). Such a
+    label has no target on the web, so a reference to it renders empty.
+    ``live`` is the text with its comments blanked."""
+    return bool(re.search(
+        r'(?:\\begin\{(?:enumerate|itemize|description)\}|\\item)'
+        r'(?:\[[^\]]*\])?\s*\\label\{\s*' + re.escape(label) + r'\s*\}',
+        live,
+    ))
+
+
+def _strip_paren_pagerefs(text: str) -> str:
+    """Rule 1: drop a parenthetical holding only a page reference, except a
+    "(see page~\\pageref{X})" with no reference to X in its paragraph,
+    which is kept for rule 4 — unless X labels a list, which has no target
+    on the web."""
+    has_companion = _companion_finder(text)
+    live = _LATEX_COMMENT_RE.sub(lambda c: ' ' * len(c.group(0)), text)
+
+    def repl(m: re.Match) -> str:
+        if m.group(1) and m.group(1).startswith('see'):
+            label = _PAGEREF_LABEL_RE.search(m.group(0)).group(1)
+            if not (has_companion(m.start(), label)
+                    or _labels_a_list(live, label)):
+                return m.group(0)
+        return ''
+
+    return _PAGEREF_PAREN_RE.sub(repl, text)
+
+
+def _convert_loadbearing_pagerefs(text: str) -> str:
+    """Rule 4: ``page~\\pageref{X}`` → ``\\cref{X}``, unless its paragraph
+    already references X (then it is redundant, and left as before)."""
+    has_companion = _companion_finder(text)
+
+    def repl(m: re.Match) -> str:
+        chain = m.group(1)
         for label in _PAGEREF_LABEL_RE.findall(chain):
-            # A companion may list several targets: \cref{a,b}.
-            companion = re.compile(
-                _REF_CMD + r'\{(?:[^{}]*,)?\s*' + re.escape(label)
-                + r'\s*(?:,[^{}]*)?\}'
-            )
-            if companion.search(live, lo, hi):
+            if has_companion(m.start(), label):
                 return m.group(0)
         return _PAGEREF_LABEL_RE.sub(r'\\cref{\1}', chain)
 
@@ -181,7 +230,7 @@ def _convert_loadbearing_pagerefs(text: str) -> str:
 def strip_orphan_pagerefs(text: str) -> str:
     """Drop redundant ``on page~\\pageref{X}`` locator clauses (#158A), and
     turn a load-bearing ``page~\\pageref{X}`` into ``\\cref{X}`` (#228)."""
-    text = _PAGEREF_PAREN_RE.sub('', text)
+    text = _strip_paren_pagerefs(text)
     text = _PAGEREF_INLINE_RE.sub('', text)
     text = _PAGEREF_COMMA_COMPANION_RE.sub(r'\1', text)
     text = _convert_loadbearing_pagerefs(text)

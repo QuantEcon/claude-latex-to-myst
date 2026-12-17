@@ -5,7 +5,7 @@ category: preprocess
 tags: [pageref, cross-reference, cref, preprocess, silent-loss]
 source_project: book-econometric-theory (QuantEcon)
 status: codified
-codified_in: scripts/_apply_rewrites.py::strip_orphan_pagerefs (rule 3, `_PAGEREF_COMMA_COMPANION_RE`; rule 4, `_PAGEREF_LOADBEARING_RE`)
+codified_in: scripts/_apply_rewrites.py::strip_orphan_pagerefs (rule 1, `_strip_paren_pagerefs`; rule 3, `_PAGEREF_COMMA_COMPANION_RE`; rule 4, `_PAGEREF_LOADBEARING_RE`)
 severity: medium
 date: 2026-12-17
 ---
@@ -62,9 +62,13 @@ it, graduate a label scan (like `scan_heading_label_aliases`) that emits a
 link with text for unnumbered targets.
 
 Limits, none hit by the five books today:
-- A label on a text anchor, an `\item` or a footnote has no MyST target, so
-  its `\cref` is an unresolved reference, which fails a `--strict` build
-  where the old output was a silent "page .".
+- A label on a text anchor, a list, an `\item` or a footnote has no MyST
+  target, so its `\cref` renders as an empty link: "(see )". A `--strict`
+  build on `qe-v17` does **not** catch it (checked 2026-12-17 on the
+  *Primer*'s `\begin{enumerate}\label{enum:nu}`); look for
+  `crossReference` nodes with no text in the built JSON instead. Rule 1's
+  new case checks for a list label in the same file and drops the aside as
+  before; rule 4 doesn't check, and none of the five books hits it today.
 - The companion search covers the whole paragraph, which is wider than the
   fault it guards against: "Theorem~\ref{X} is key. For its proof, see
   page~\pageref{X}." is left as before ("see page ."), though converting it
@@ -74,9 +78,15 @@ Limits, none hit by the five books today:
   becomes "Theorem~\ref{X}, shows". Dropping the second comma too would be
   wrong for "By \cref{X}, page~\pageref{X}, the map …", which has the same
   shape.
-- Rule 1 (#158A) still deletes a bare "(see page~\pageref{X})" aside even
-  when nothing else in the sentence points to X; whether to convert those
-  instead is left open on #228.
+- Rule 1 (#158A) deleted a "(see page~\pageref{X})" aside even when
+  nothing else in its paragraph pointed to X: 29 times in the *Primer*, as in
+  "the residual projection (see page~\pageref{eq:ann0})". It now applies the
+  same companion test: with no reference to X in the paragraph, the aside is
+  kept, and rule 4 makes it "(see \cref{X})" (27 in the *Primer*; its other two
+  point at lists, below, and still go). A bare
+  "(page~\pageref{X})" still goes whatever the paragraph holds, because the
+  sentence names its target ("the Pythagorean law (page~…)"); so do
+  "(on page~…)" and "(from page~…)".
 
 Checked by running the old and new pass over every `.tex` file of the five
 books on the converter, with each book's config: book-dp1, book-dp2 and the
