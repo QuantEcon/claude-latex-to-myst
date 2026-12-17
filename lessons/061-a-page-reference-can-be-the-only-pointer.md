@@ -5,7 +5,7 @@ category: preprocess
 tags: [pageref, cross-reference, cref, preprocess, silent-loss]
 source_project: book-econometric-theory (QuantEcon)
 status: codified
-codified_in: scripts/_apply_rewrites.py::strip_orphan_pagerefs (rule 3, `_PAGEREF_COMMA_COMPANION_RE`; rule 4, `_PAGEREF_LOADBEARING_RE`)
+codified_in: scripts/_apply_rewrites.py::strip_orphan_pagerefs (rule 1, `_strip_paren_pagerefs`; rule 3, `_PAGEREF_COMMA_COMPANION_RE`; rule 4, `_PAGEREF_LOADBEARING_RE`)
 severity: medium
 date: 2026-12-17
 ---
@@ -53,18 +53,42 @@ that book's own `postprocess.rewrites` rule still removes the leftover
 "(statement: p. )". A label holding a macro (dp2's preamble builds
 `Answer\CurrentExerciseNB`) is left alone, and "page" must be a whole word.
 
+Rule 1 (#233). As #158A wrote it, rule 1 deleted a "(see page~\pageref{X})" aside
+even when nothing else in its paragraph pointed to X: 29 times in the
+*Primer*, as in "the residual projection (see page~\pageref{eq:ann0})". It
+now applies the same companion test: with no reference to X in the
+paragraph, the aside is kept, and rule 4 makes it "(see \cref{X})". It
+still goes when X has no numbered target on the web, anywhere in the
+book's `source_dir` (`scan_labels_without_numbered_target`; the *Primer* is
+split into chapter files, and `eq:tifcs` is labelled in one and pointed at
+from another): a label at the start of a list or list item, or in an unnumbered
+display (`equation*`, `align*`, `gather*`, `multline*`). Of the *Primer*'s
+29, that leaves 26 links: two point at lists and one at an `equation*`
+(`eq:tifcs`). An aside with a macro label also still goes. A bare
+"(page~\pageref{X})" still goes whatever the paragraph holds, because the
+sentence names its target ("the Pythagorean law (page~…)"); so do
+"(on page~…)" and "(from page~…)".
+
 Limit: a target with no number — a label on an `equation*` — renders as a
 bare "Equation". An author writes "page~\pageref" there precisely *because*
-there is no number. The pre-pandoc pass sees one file and can't tell; the
-*Primer*'s two such references are fixed book-side with a
-`postprocess.rewrites` link (`[here](#eq-rectang)`). If a second book needs
-it, graduate a label scan (like `scan_heading_label_aliases`) that emits a
-link with text for unnumbered targets.
+there is no number. Rule 4 doesn't use rule 1's book-wide scan of such
+labels (`scan_labels_without_numbered_target`, #233), so it still converts
+them; the *Primer*'s two are fixed book-side with a `postprocess.rewrites`
+link (`[here](#eq-rectang)`). If a second book needs it, let rule 4 use the
+scan too, and emit a link with text for unnumbered targets.
 
 Limits, none hit by the five books today:
-- A label on a text anchor, an `\item` or a footnote has no MyST target, so
-  its `\cref` is an unresolved reference, which fails a `--strict` build
-  where the old output was a silent "page .".
+- A label on a text anchor, a list, an `\item` or a footnote has no MyST
+  target, so its `\cref` renders as an empty link: "(see )". A `--strict`
+  build on `qe-v17` does **not** catch it (checked 2026-12-17 on the
+  *Primer*'s `\begin{enumerate}\label{enum:nu}`); look for
+  `crossReference` nodes with no text in the built JSON instead (and, for
+  an unnumbered display, for text that is a bare "Equation"). Rule 1's
+  new case looks for such labels across the book's `source_dir`, but only
+  at the start of a list or item and in the four starred displays: a label
+  mid-item, in `enumerate*` or a custom list, on a `\nonumber` row, or in a
+  subfolder is missed.
+  Rule 4 doesn't look at all. None of the five books hits these today.
 - The companion search covers the whole paragraph, which is wider than the
   fault it guards against: "Theorem~\ref{X} is key. For its proof, see
   page~\pageref{X}." is left as before ("see page ."), though converting it
@@ -74,14 +98,14 @@ Limits, none hit by the five books today:
   becomes "Theorem~\ref{X}, shows". Dropping the second comma too would be
   wrong for "By \cref{X}, page~\pageref{X}, the map …", which has the same
   shape.
-- Rule 1 (#158A) still deletes a bare "(see page~\pageref{X})" aside even
-  when nothing else in the sentence points to X; whether to convert those
-  instead is left open on #228.
 
 Checked by running the old and new pass over every `.tex` file of the five
-books on the converter, with each book's config: book-dp1, book-dp2 and the
-Deep Learning book are unchanged; the *Primer* changes at its nine page
-references and *Economic Networks* at one.
+books on the converter, with each book's config. For rules 3 and 4 (#230):
+book-dp1, book-dp2 and the Deep Learning book are unchanged; the *Primer*
+changes at its nine page references and *Economic Networks* at one. For
+rule 1's companion test (#233): the *Primer* changes at 26 asides, book-dp2
+at two and *Economic Networks* at two; book-dp1 and the Deep Learning book
+are unchanged.
 
 ## Rule
 

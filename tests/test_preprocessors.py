@@ -436,14 +436,129 @@ def test_pageref_inline_clause_stripped(src, want):
      r"fixed point theorem, the ADP"),
     (r"Neumann series lemma (page~\pageref{t:nslbs}). See also",
      r"Neumann series lemma. See also"),
-    # "(see p.~…)" filler word inside the paren.
-    (r"measure theory (see p.~\pageref{l:scheffe}). Standard",
-     r"measure theory. Standard"),
-    (r"partial order (see page~\pageref{eq:cpor}).",
-     r"partial order."),
+    # "(see p.~…)" filler word inside the paren, with a reference to the
+    # same label in the paragraph: the page reference is redundant.
+    (r"By \cref{l:scheffe}, measure theory (see p.~\pageref{l:scheffe}). Standard",
+     r"By \cref{l:scheffe}, measure theory. Standard"),
+    (r"Order (\ref{eq:cpor}) is a partial order (see page~\pageref{eq:cpor}).",
+     r"Order (\ref{eq:cpor}) is a partial order."),
+    # "(on page~…)" and "(from page~…)" go whatever the paragraph holds.
+    (r"the bound (on page~\pageref{eq:b}) holds",
+     r"the bound holds"),
 ])
 def test_pageref_parenthetical_clause_stripped(src, want):
     assert rew.strip_orphan_pagerefs(src) == want
+
+
+@pytest.mark.parametrize("src,want", [
+    # "(see page~…)" with no reference to the label in its paragraph is the
+    # only pointer to it, so it becomes a reference (#228, proposal 3).
+    (r"the residual projection (see page~\pageref{eq:ann0}). Then",
+     r"the residual projection (see \cref{eq:ann0}). Then"),
+    (r"measure theory (see p.~\pageref{l:scheffe}). Standard",
+     r"measure theory (see \cref{l:scheffe}). Standard"),
+    # Across a LaTeX line-wrap.
+    ("is globally stable (see\n    page~\\pageref{p:kue}).",
+     "is globally stable (see\n    \\cref{p:kue})."),
+    # A reference to the same label in another paragraph doesn't count.
+    ("By \\ref{eq:ann0} it holds.\n\nThe projection (see page~\\pageref{eq:ann0}).",
+     "By \\ref{eq:ann0} it holds.\n\nThe projection (see \\cref{eq:ann0})."),
+    # Nor does one in a comment.
+    ("% \\ref{eq:ann0}\nThe projection (see page~\\pageref{eq:ann0}).",
+     "% \\ref{eq:ann0}\nThe projection (see \\cref{eq:ann0})."),
+])
+def test_pageref_see_parenthetical_without_companion_becomes_cref(src, want):
+    assert rew.strip_orphan_pagerefs(src) == want
+
+
+@pytest.mark.parametrize("src", [
+    # A label at the start of a list, as the Primer writes it ...
+    "\\begin{enumerate}\n        \\label{enum:nu}\n    \\item $P(\\RR) = 1$\n\\end{enumerate}\n\n"
+    "Since $P$ is countably additive (see page~\\pageref{enum:nu}) and",
+    # ... with a comment between, or on an item, with or without its own label text.
+    "\\begin{enumerate}[(i)] % the axioms\n  \\label{enum:nu}\n\\item a\n\\end{enumerate}\n\n"
+    "It is additive (see page~\\pageref{enum:nu}) and",
+    "\\begin{itemize}\n\\item[(a)] \\label{it:a} first\n\\end{itemize}\n\n"
+    "By the first (see page~\\pageref{it:a}) we",
+])
+def test_pageref_see_parenthetical_to_a_list_label_still_stripped(src):
+    """A list or list item has no target on the web: a reference to it
+    renders empty, so the aside goes as before."""
+    out = rew.strip_orphan_pagerefs(src)
+    assert "pageref" not in out and "cref" not in out
+    assert "(see" not in out
+
+
+@pytest.mark.parametrize("src", [
+    # An unnumbered display, as the Primer's eq:tifcs: a reference to it
+    # renders as a bare "Equation", so the aside goes as before.
+    "\\begin{equation*}\n    \\label{eq:tifcs}\n    x \\leq y\n\\end{equation*}\n\n"
+    "from the Cauchy--Schwarz inequality (see page~\\pageref{eq:tifcs}).",
+    "\\begin{align*}\n  a &= b \\label{eq:al}\n\\end{align*}\n\n"
+    "as shown (see page~\\pageref{eq:al}).",
+])
+def test_pageref_see_parenthetical_to_an_unnumbered_display_still_stripped(src):
+    out = rew.strip_orphan_pagerefs(src)
+    assert "pageref" not in out and "cref" not in out and "(see" not in out
+
+
+def test_pageref_see_parenthetical_to_a_targetless_label_in_another_file():
+    """The Primer is split into chapter files before this pass: eq:tifcs is
+    labelled in chapter 2 and pointed at from chapter 5 (review of #233)."""
+    src = "from the Cauchy--Schwarz inequality (see page~\\pageref{eq:tifcs})."
+    assert rew.strip_orphan_pagerefs(src, {"eq:tifcs"}) == (
+        "from the Cauchy--Schwarz inequality."
+    )
+    # Without the book-wide set the same text converts.
+    assert r"\cref{eq:tifcs}" in rew.strip_orphan_pagerefs(src)
+
+
+def test_scan_labels_without_numbered_target(tmp_path):
+    (tmp_path / "ch1.tex").write_text(
+        "\\begin{equation*}\n  \\label{eq:star}\n  x\n\\end{equation*}\n"
+        "\\begin{equation}\n  \\label{eq:num}\n  y\n\\end{equation}\n"
+        "\\begin{enumerate}\n  \\label{enum:l}\n  \\item[(a)] \\label{it:a} a\n"
+        "  \\item b \\label{it:mid}\n\\end{enumerate}\n"
+        "% \\begin{equation*}\\label{eq:commented}\\end{equation*}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "ch2.tex").write_text(
+        "\\begin{align*}\n  a &= b \\label{eq:al}\n\\end{align*}\n", encoding="utf-8"
+    )
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "x.tex").write_text(
+        "\\begin{equation*}\\label{eq:sub}\\end{equation*}", encoding="utf-8"
+    )
+    assert rew.scan_labels_without_numbered_target(tmp_path) == {
+        "eq:star", "enum:l", "it:a", "eq:al",
+    }
+
+
+def test_pageref_see_parenthetical_to_a_numbered_equation_becomes_cref():
+    """A numbered display beside an unnumbered one keeps its reference."""
+    src = ("\\begin{equation*}\n  z\n\\end{equation*}\n"
+           "\\begin{equation}\n  \\label{eq:a}\n  x\n\\end{equation}\n\n"
+           "the bound (see page~\\pageref{eq:a}).")
+    assert rew.strip_orphan_pagerefs(src).endswith(r"the bound (see \cref{eq:a}).")
+
+
+def test_pageref_see_parenthetical_with_a_macro_label_is_dropped_not_raised():
+    """A label built from a macro names no fixed target (review of #233):
+    the aside goes, as on main, rather than raising."""
+    src = r"the answer (see page~\pageref{Answer\CurrentExerciseNB}). Next"
+    assert rew.strip_orphan_pagerefs(src) == "the answer. Next"
+
+
+def test_pageref_companion_found_despite_spaces_in_the_label_braces():
+    src = r"By \ref{eq:a}, it holds (see page~\pageref{ eq:a })."
+    assert rew.strip_orphan_pagerefs(src) == r"By \ref{eq:a}, it holds."
+
+
+def test_pageref_bare_parenthetical_without_companion_still_stripped():
+    """A bare "(page~…)" goes even with no companion: the sentence names
+    what it points to."""
+    src = r"Now apply the Pythagorean law (page~\pageref{fa:pythag}). Part"
+    assert rew.strip_orphan_pagerefs(src) == r"Now apply the Pythagorean law. Part"
 
 
 def test_pageref_paren_wrapping_more_keeps_inner_ref():
