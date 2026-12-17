@@ -53,7 +53,7 @@ that book's own `postprocess.rewrites` rule still removes the leftover
 "(statement: p. )". A label holding a macro (dp2's preamble builds
 `Answer\CurrentExerciseNB`) is left alone, and "page" must be a whole word.
 
-Rule 1 (#233): rule 1 (#158A) deleted a "(see page~\pageref{X})" aside
+Rule 1 (#233). As #158A wrote it, rule 1 deleted a "(see page~\pageref{X})" aside
 even when nothing else in its paragraph pointed to X: 29 times in the
 *Primer*, as in "the residual projection (see page~\pageref{eq:ann0})". It
 now applies the same companion test: with no reference to X in the
@@ -71,11 +71,11 @@ sentence names its target ("the Pythagorean law (page~…)"); so do
 
 Limit: a target with no number — a label on an `equation*` — renders as a
 bare "Equation". An author writes "page~\pageref" there precisely *because*
-there is no number. The pre-pandoc pass sees one file and can't tell; the
-*Primer*'s two such references are fixed book-side with a
-`postprocess.rewrites` link (`[here](#eq-rectang)`). If a second book needs
-it, graduate a label scan (like `scan_heading_label_aliases`) that emits a
-link with text for unnumbered targets.
+there is no number. Rule 4 doesn't use rule 1's book-wide scan of such
+labels (`scan_labels_without_numbered_target`, #233), so it still converts
+them; the *Primer*'s two are fixed book-side with a `postprocess.rewrites`
+link (`[here](#eq-rectang)`). If a second book needs it, let rule 4 use the
+scan too, and emit a link with text for unnumbered targets.
 
 Limits, none hit by the five books today:
 - A label on a text anchor, a list, an `\item` or a footnote has no MyST

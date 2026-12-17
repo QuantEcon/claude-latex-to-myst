@@ -33,10 +33,11 @@ web: a label at the start of a list or list item, where the reference would
 render empty, or in an unnumbered display (`equation*`, `align*`,
 `gather*`, `multline*`), where it would read "(see Equation)". Those labels
 are collected from every `.tex` file in the book's `source_dir`, since a
-chapter file can point at a label in another (the *Primer* has three). An
-aside whose label holds a macro still goes too. A bare
-"(page~\pageref{X})", where the sentence already names its target ("the Pythagorean law (page~…)"), still goes, as do
-"(on page~…)" and "(from page~…)".
+chapter file can point at a label in another. The *Primer* has three such
+asides: two to lists and one to an `equation*`. An aside whose label holds
+a macro still goes too. A bare "(page~\pageref{X})", where the sentence
+already names its target ("the Pythagorean law (page~…)"), still goes, as
+do "(on page~…)" and "(from page~…)".
 
 Run over the five books with each book's config: the *Primer* changes at
 these 26 asides and nothing else, book-dp2 at two and *Economic Networks* at
