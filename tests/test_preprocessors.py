@@ -489,6 +489,71 @@ def test_pageref_see_parenthetical_to_a_list_label_still_stripped(src):
     assert "(see" not in out
 
 
+@pytest.mark.parametrize("src", [
+    # An unnumbered display, as the Primer's eq:tifcs: a reference to it
+    # renders as a bare "Equation", so the aside goes as before.
+    "\\begin{equation*}\n    \\label{eq:tifcs}\n    x \\leq y\n\\end{equation*}\n\n"
+    "from the Cauchy--Schwarz inequality (see page~\\pageref{eq:tifcs}).",
+    "\\begin{align*}\n  a &= b \\label{eq:al}\n\\end{align*}\n\n"
+    "as shown (see page~\\pageref{eq:al}).",
+])
+def test_pageref_see_parenthetical_to_an_unnumbered_display_still_stripped(src):
+    out = rew.strip_orphan_pagerefs(src)
+    assert "pageref" not in out and "cref" not in out and "(see" not in out
+
+
+def test_pageref_see_parenthetical_to_a_targetless_label_in_another_file():
+    """The Primer is split into chapter files before this pass: eq:tifcs is
+    labelled in chapter 2 and pointed at from chapter 5 (review of #233)."""
+    src = "from the Cauchy--Schwarz inequality (see page~\\pageref{eq:tifcs})."
+    assert rew.strip_orphan_pagerefs(src, {"eq:tifcs"}) == (
+        "from the Cauchy--Schwarz inequality."
+    )
+    # Without the book-wide set the same text converts.
+    assert r"\cref{eq:tifcs}" in rew.strip_orphan_pagerefs(src)
+
+
+def test_scan_labels_without_numbered_target(tmp_path):
+    (tmp_path / "ch1.tex").write_text(
+        "\\begin{equation*}\n  \\label{eq:star}\n  x\n\\end{equation*}\n"
+        "\\begin{equation}\n  \\label{eq:num}\n  y\n\\end{equation}\n"
+        "\\begin{enumerate}\n  \\label{enum:l}\n  \\item[(a)] \\label{it:a} a\n"
+        "  \\item b \\label{it:mid}\n\\end{enumerate}\n"
+        "% \\begin{equation*}\\label{eq:commented}\\end{equation*}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "ch2.tex").write_text(
+        "\\begin{align*}\n  a &= b \\label{eq:al}\n\\end{align*}\n", encoding="utf-8"
+    )
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "x.tex").write_text(
+        "\\begin{equation*}\\label{eq:sub}\\end{equation*}", encoding="utf-8"
+    )
+    assert rew.scan_labels_without_numbered_target(tmp_path) == {
+        "eq:star", "enum:l", "it:a", "eq:al",
+    }
+
+
+def test_pageref_see_parenthetical_to_a_numbered_equation_becomes_cref():
+    """A numbered display beside an unnumbered one keeps its reference."""
+    src = ("\\begin{equation*}\n  z\n\\end{equation*}\n"
+           "\\begin{equation}\n  \\label{eq:a}\n  x\n\\end{equation}\n\n"
+           "the bound (see page~\\pageref{eq:a}).")
+    assert rew.strip_orphan_pagerefs(src).endswith(r"the bound (see \cref{eq:a}).")
+
+
+def test_pageref_see_parenthetical_with_a_macro_label_is_dropped_not_raised():
+    """A label built from a macro names no fixed target (review of #233):
+    the aside goes, as on main, rather than raising."""
+    src = r"the answer (see page~\pageref{Answer\CurrentExerciseNB}). Next"
+    assert rew.strip_orphan_pagerefs(src) == "the answer. Next"
+
+
+def test_pageref_companion_found_despite_spaces_in_the_label_braces():
+    src = r"By \ref{eq:a}, it holds (see page~\pageref{ eq:a })."
+    assert rew.strip_orphan_pagerefs(src) == r"By \ref{eq:a}, it holds."
+
+
 def test_pageref_bare_parenthetical_without_companion_still_stripped():
     """A bare "(page~…)" goes even with no companion: the sentence names
     what it points to."""

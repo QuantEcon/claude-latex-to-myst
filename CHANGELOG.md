@@ -18,7 +18,7 @@ haven't validated. Everything below is on `main` and available now.
 
 ### Fixed — a "(see page …)" aside that is the only pointer becomes a reference (#228)
 
-**27 asides in the *Primer* point to their target again on the web**, as in
+**26 asides in the *Primer* point to their target again on the web**, as in
 "the residual projection (see (2.11))" and "The law of total probability
 (see Fact 4.1.3)". The PDF prints "(see page 32)" and "(see page 88)"; the
 web edition dropped the whole aside, though nothing else in the paragraph
@@ -28,18 +28,23 @@ Rule 1 of `strip_orphan_pagerefs` (#158A) deleted any parenthetical holding
 only a page reference. A "(see page~\pageref{X})" now takes the companion
 test that rule 4 uses (#230): with a reference to X in its paragraph it is
 redundant and still goes; without one it is kept, and rule 4 turns it into
-"(see \cref{X})". An aside to a label on a list or list item still goes:
-that has no target on the web, and the reference would render empty (the
-*Primer* has two). A bare "(page~\pageref{X})", where the sentence already
-names its target ("the Pythagorean law (page~…)"), still goes, as do
+"(see \cref{X})". An aside still goes when X has no numbered target on the
+web: a label at the start of a list or list item, where the reference would
+render empty, or in an unnumbered display (`equation*`, `align*`,
+`gather*`, `multline*`), where it would read "(see Equation)". Those labels
+are collected from every `.tex` file in the book's `source_dir`, since a
+chapter file can point at a label in another (the *Primer* has three). An
+aside whose label holds a macro still goes too. A bare
+"(page~\pageref{X})", where the sentence already names its target ("the Pythagorean law (page~…)"), still goes, as do
 "(on page~…)" and "(from page~…)".
 
 Run over the five books with each book's config: the *Primer* changes at
-these 27 asides and nothing else, book-dp2 at two and *Economic Networks* at
+these 26 asides and nothing else, book-dp2 at two and *Economic Networks* at
 two (at their next pin move); book-dp1, whose config strips its page
 references itself, and the Deep Learning book are unchanged. The *Primer*,
 book-dp2 and *Economic Networks* build clean with `--strict`, and no
-reference in the *Primer*'s built pages has empty text.
+reference in the *Primer*'s built pages has empty text or a bare
+"Equation".
 Lesson [061](lessons/061-a-page-reference-can-be-the-only-pointer.md).
 
 ### Fixed — the end-of-proof square after a display, and on a book's proof-like solutions (#229)

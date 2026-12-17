@@ -100,11 +100,14 @@ _DECLARATION_FORMS = {
 #      inline pass, which strips only the inner clause and keeps "(… \cref{Y})".
 #      A "(see page~\pageref{X})" with no reference to X in its paragraph is
 #      the only pointer to X, so it is kept for rule 4, which turns it into
-#      "(see \cref{X})" (#228) — unless X labels a list or a list item,
-#      which has no target on the web (the reference would render empty,
-#      and ``--strict`` doesn't catch it). A bare "(page~\pageref{X})" still goes: the
-#      sentence names what it points to, as in "the Pythagorean law
-#      (page~\pageref{fa:pythag})".
+#      "(see \cref{X})" (#228). It still goes when X has no numbered target
+#      on the web, as far as this file shows: a label at the start of a list
+#      or list item, or in an unnumbered display (``equation*``, ``align*``,
+#      ``gather*``, ``multline*``). A reference to the first renders empty,
+#      to the second as a bare "Equation", and ``--strict`` catches neither.
+#      A label holding a macro still goes too. So does a bare
+#      "(page~\pageref{X})": the sentence names what it points to, as in
+#      "the Pythagorean law (page~\pageref{fa:pythag})".
 #   2. inline companion clause — ``[,] on page~\pageref{X}`` /
 #      ``from page~\pageref{X}`` / ``on p.~\pageref{X}``. A locator preposition
 #      (``on``/``from``) is required, so a bare load-bearing "page~\pageref" is
@@ -159,13 +162,17 @@ _PARAGRAPH_BREAK_RE = re.compile(r'\n[ \t]*\n')
 _LATEX_COMMENT_RE = re.compile(r'(?<!\\)%[^\n]*')
 
 
-def _companion_finder(text: str):
+def _blank_comments(text: str) -> str:
+    """``text`` with each ``%`` comment blanked to spaces, keeping every
+    offset: pandoc drops comments, so nothing in one counts."""
+    return _LATEX_COMMENT_RE.sub(lambda c: ' ' * len(c.group(0)), text)
+
+
+def _companion_finder(text: str, live: str):
     """Return ``has_companion(pos, label)``: whether the paragraph holding
-    offset ``pos`` of ``text`` references ``label``. A reference in a ``%``
-    comment doesn't count: pandoc drops it."""
+    offset ``pos`` of ``text`` references ``label``. ``live`` is ``text``
+    with its comments blanked, so a reference in a comment doesn't count."""
     breaks = [m.start() for m in _PARAGRAPH_BREAK_RE.finditer(text)]
-    # Blank out comments for the companion search, keeping every offset.
-    live = _LATEX_COMMENT_RE.sub(lambda c: ' ' * len(c.group(0)), text)
 
     def has_companion(pos: int, label: str) -> bool:
         i = bisect.bisect_left(breaks, pos)
@@ -173,7 +180,7 @@ def _companion_finder(text: str):
         hi = breaks[i] if i < len(breaks) else len(text)
         # A companion may list several targets: \cref{a,b}.
         companion = re.compile(
-            _REF_CMD + r'\{(?:[^{}]*,)?\s*' + re.escape(label)
+            _REF_CMD + r'\{(?:[^{}]*,)?\s*' + re.escape(label.strip())
             + r'\s*(?:,[^{}]*)?\}'
         )
         return bool(companion.search(live, lo, hi))
@@ -181,32 +188,63 @@ def _companion_finder(text: str):
     return has_companion
 
 
-def _labels_a_list(live: str, label: str) -> bool:
-    """Whether ``\\label{label}`` stands at the start of a list or of a list
-    item (``\\begin{enumerate}\\label{X}``, ``\\item\\label{X}``). Such a
-    label has no target on the web, so a reference to it renders empty.
-    ``live`` is the text with its comments blanked."""
-    return bool(re.search(
-        r'(?:\\begin\{(?:enumerate|itemize|description)\}|\\item)'
-        r'(?:\[[^\]]*\])?\s*\\label\{\s*' + re.escape(label) + r'\s*\}',
-        live,
-    ))
+_LIST_START_LABEL_RE = re.compile(
+    r'(?:\\begin\{(?:enumerate|itemize|description)\}|\\item)'
+    r'(?:\[[^\]]*\])?\s*\\label\{\s*([^}\\]*?)\s*\}'
+)
+_UNNUMBERED_DISPLAY_RE = re.compile(
+    r'\\begin\{(equation|align|gather|multline)\*\}(.*?)\\end\{\1\*\}', re.S
+)
+_LABEL_RE = re.compile(r'\\label\{\s*([^}\\]*?)\s*\}')
 
 
-def _strip_paren_pagerefs(text: str) -> str:
+def labels_without_numbered_target(text: str) -> set:
+    """The labels in ``text`` that have no numbered target on the web: one at
+    the start of a list or list item (``\\begin{enumerate}\\label{X}``,
+    ``\\item\\label{X}``), where a reference renders empty, and one in an
+    unnumbered display (``equation*``, ``align*``, ``gather*``,
+    ``multline*``), where it renders as a bare "Equation". A label in a
+    comment doesn't count."""
+    live = _blank_comments(text)
+    found = {m.group(1) for m in _LIST_START_LABEL_RE.finditer(live)}
+    for m in _UNNUMBERED_DISPLAY_RE.finditer(live):
+        found.update(_LABEL_RE.findall(m.group(2)))
+    return found
+
+
+def scan_labels_without_numbered_target(src_dir: Path) -> set:
+    """``labels_without_numbered_target`` over every ``*.tex`` in ``src_dir``
+    (not its subfolders, as ``scan_heading_label_aliases`` does), so a page
+    reference in one chapter file can be checked against a label in
+    another."""
+    found = set()
+    for tex in sorted(src_dir.glob('*.tex')):
+        try:
+            found |= labels_without_numbered_target(
+                tex.read_text(encoding='utf-8'))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return found
+
+
+def _strip_paren_pagerefs(text: str, targetless=frozenset()) -> str:
     """Rule 1: drop a parenthetical holding only a page reference, except a
     "(see page~\\pageref{X})" with no reference to X in its paragraph,
-    which is kept for rule 4 — unless X labels a list, which has no target
-    on the web."""
-    has_companion = _companion_finder(text)
-    live = _LATEX_COMMENT_RE.sub(lambda c: ' ' * len(c.group(0)), text)
+    which is kept for rule 4 — unless X has no numbered target on the web
+    (in this file or in ``targetless``), or is built from a macro."""
+    live = _blank_comments(text)
+    has_companion = _companion_finder(text, live)
+    targetless = set(targetless) | labels_without_numbered_target(text)
 
     def repl(m: re.Match) -> str:
         if m.group(1) and m.group(1).startswith('see'):
-            label = _PAGEREF_LABEL_RE.search(m.group(0)).group(1)
-            if not (has_companion(m.start(), label)
-                    or _labels_a_list(live, label)):
-                return m.group(0)
+            # A label holding a macro doesn't match: it names no fixed target.
+            found = _PAGEREF_LABEL_RE.search(m.group(0))
+            if found:
+                label = found.group(1).strip()
+                if not (has_companion(m.start(), label)
+                        or label in targetless):
+                    return m.group(0)
         return ''
 
     return _PAGEREF_PAREN_RE.sub(repl, text)
@@ -215,7 +253,7 @@ def _strip_paren_pagerefs(text: str) -> str:
 def _convert_loadbearing_pagerefs(text: str) -> str:
     """Rule 4: ``page~\\pageref{X}`` → ``\\cref{X}``, unless its paragraph
     already references X (then it is redundant, and left as before)."""
-    has_companion = _companion_finder(text)
+    has_companion = _companion_finder(text, _blank_comments(text))
 
     def repl(m: re.Match) -> str:
         chain = m.group(1)
@@ -227,10 +265,12 @@ def _convert_loadbearing_pagerefs(text: str) -> str:
     return _PAGEREF_LOADBEARING_RE.sub(repl, text)
 
 
-def strip_orphan_pagerefs(text: str) -> str:
+def strip_orphan_pagerefs(text: str, targetless=frozenset()) -> str:
     """Drop redundant ``on page~\\pageref{X}`` locator clauses (#158A), and
-    turn a load-bearing ``page~\\pageref{X}`` into ``\\cref{X}`` (#228)."""
-    text = _strip_paren_pagerefs(text)
+    turn a load-bearing ``page~\\pageref{X}`` into ``\\cref{X}`` (#228).
+    ``targetless`` names labels elsewhere in the book with no numbered target
+    on the web (``scan_labels_without_numbered_target``)."""
+    text = _strip_paren_pagerefs(text, targetless)
     text = _PAGEREF_INLINE_RE.sub('', text)
     text = _PAGEREF_COMMA_COMPANION_RE.sub(r'\1', text)
     text = _convert_loadbearing_pagerefs(text)
@@ -453,7 +493,10 @@ def main():
     # and turn a load-bearing page reference into ``\cref`` (#228). Runs
     # before ``preprocess.rewrites``: a book rewrite of ``page~\pageref``
     # belongs in ``preprocess.strip``, which runs first.
-    text = strip_orphan_pagerefs(text)
+    # Labels with no numbered target anywhere in the book's source, since a
+    # chapter file can point at a label in another.
+    src_dir = Path(sys.argv[1]).resolve().parent / (config.get('source_dir') or '.')
+    text = strip_orphan_pagerefs(text, scan_labels_without_numbered_target(src_dir))
 
     # 4. Search-and-replace: { from: regex, to: replacement }
     for rule in pre.get('rewrites') or []:
